@@ -14,6 +14,11 @@
 class MixingPluginDecoderProcessor final : public juce::AudioProcessor
 {
 public:
+    static constexpr const char* paramBypass = "bypass";
+    static constexpr const char* paramBudget = "budget";
+    static constexpr const char* paramOptimizer = "optimizer";
+    static constexpr const char* paramChain = "chain";
+
     MixingPluginDecoderProcessor();
     ~MixingPluginDecoderProcessor() override;
 
@@ -40,6 +45,11 @@ public:
     void getStateInformation(juce::MemoryBlock& destData) override;
     void setStateInformation(const void* data, int sizeInBytes) override;
 
+    juce::AudioProcessorParameter* getBypassParameter() const override;
+
+    juce::AudioProcessorValueTreeState& getAPVTS() noexcept { return apvts_; }
+    const juce::AudioProcessorValueTreeState& getAPVTS() const noexcept { return apvts_; }
+
     mpd::SongSession getSession() const;
     void setDryWavPath(const juce::String& path);
     void setTargetWavPath(const juce::String& path);
@@ -47,20 +57,32 @@ public:
     void setOptimizer(const juce::String& optimizer);
     void setBudget(int budget);
 
+    /** Apply current APVTS host params into session / request meta (message thread). */
+    void syncHostParamsFromApvts();
+
     /** Queue estimation on a background job. Never call from the audio thread. */
     bool queueEstimation(bool simulateOnly, std::function<void(mpd::EstimationResult)> onComplete);
     bool isEstimating() const { return estimating_.load(); }
     mpd::EstimationResult getLastResult() const;
     juce::String getPluginVersion() const;
 
+    static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+
 private:
     mpd::EstimationResult runEstimationLocked(bool simulateOnly);
     void applyResultToSession(const mpd::EstimationResult& result);
+    void applyChainPresetLocked(const juce::String& presetName);
+    void scrubNonFinite(juce::AudioBuffer<float>& buffer, int numSamples) const noexcept;
+
+    juce::AudioProcessorValueTreeState apvts_;
+    std::atomic<float>* bypassAtomic_ = nullptr;
+    std::atomic<float>* budgetAtomic_ = nullptr;
 
     mutable std::mutex mutex_;
     mpd::SongSession session_;
     mpd::EstimationRequest requestMeta_;
     mpd::EstimationResult lastResult_;
+    std::string appliedChainPreset_;
     juce::File repoRoot_;
     juce::ThreadPool jobPool_ { 1 };
     std::atomic<bool> estimating_ { false };

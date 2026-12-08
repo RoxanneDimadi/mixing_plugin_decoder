@@ -92,9 +92,9 @@ Same `cmake` / `cmake --build` / `ctest` commands work from Git Bash if `cmake` 
 
 ## Run Standalone (no DAW)
 
-Double-click `MixingPluginDecoder-Standalone.exe`. Load dry + target WAVs, pick a chain preset, then **Simulate (offline)** or **Estimate settings**.
+Double-click `MixingPluginDecoder-Standalone.exe`. Load a **dry WAV** (unprocessed input) and a **target WAV** (processed reference), pick a chain preset, then **Simulate (offline)** or **Estimate settings**.
 
-Estimation never runs on the audio thread; `processBlock` stays pass-through.
+Estimation never runs on the audio thread; `processBlock` stays pass-through (with host bypass + NaN/Inf scrubbing).
 
 ## `.env` for Waves then FabFilter
 
@@ -118,7 +118,8 @@ For the Python bridge to find the repo when the DAW cwd differs, keep the checko
 - [ ] Editor opens; version label shows `0.1.0`.
 - [ ] Audio passes through with no dropouts while idle.
 - [ ] **Simulate (offline)** fills the results table without Python.
-- [ ] Session recall: save the DAW project, reload, dry/target paths and chain restore.
+- [ ] Session recall: save the DAW project, reload, dry/target paths and APVTS chain/budget/optimizer restore.
+- [ ] Host bypass toggles without dropouts; audio stays finite (no NaN/Inf blow-ups).
 - [ ] With `.env` + `uv sync`, **Estimate settings** completes (or shows a clear error if Python/repo root is missing).
 - [ ] Switching away from the track and back does not crash (state get/set).
 

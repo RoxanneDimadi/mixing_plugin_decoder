@@ -31,10 +31,10 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     addAndMakeVisible(versionLabel_);
 
     loadDryButton_.setTitle("Load dry WAV");
-    loadDryButton_.setTooltip("Choose the unprocessed song WAV used as the dry input.");
+    loadDryButton_.setTooltip("Dry WAV = unprocessed input song used as the source for matching.");
     loadDryButton_.setWantsKeyboardFocus(true);
     loadTargetButton_.setTitle("Load target WAV");
-    loadTargetButton_.setTooltip("Choose the processed / reference WAV to match.");
+    loadTargetButton_.setTooltip("Target WAV = processed reference mix to match with the chosen chain.");
     loadTargetButton_.setWantsKeyboardFocus(true);
     addAndMakeVisible(loadDryButton_);
     addAndMakeVisible(loadTargetButton_);
@@ -47,7 +47,6 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     chainBox_.addItem("Pedalboard (tests)", 1);
     chainBox_.addItem("Waves (WAVES_VST3_PATH)", 2);
     chainBox_.addItem("FabFilter (FABFILTER_VST3_PATH)", 3);
-    chainBox_.setSelectedId(1);
     chainBox_.setTitle("Plugin chain preset");
     chainBox_.setTooltip("Pedalboard for tests; Waves/FabFilter paths come from env vars only.");
     chainBox_.setWantsKeyboardFocus(true);
@@ -59,7 +58,6 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     optimizerBox_.addItem("cmaes", 1);
     optimizerBox_.addItem("optuna", 2);
     optimizerBox_.addItem("random", 3);
-    optimizerBox_.setSelectedId(1);
     optimizerBox_.setTitle("Optimizer");
     optimizerBox_.setTooltip("Search strategy used by the Python estimation bridge.");
     optimizerBox_.setWantsKeyboardFocus(true);
@@ -69,11 +67,10 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     budgetLabel_.setTitle("Search budget");
     addAndMakeVisible(budgetLabel_);
     budgetSlider_.setRange(8, 256, 1);
-    budgetSlider_.setValue(64);
     budgetSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 22);
     budgetSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
     budgetSlider_.setTitle("Search budget");
-    budgetSlider_.setTooltip("Number of optimizer trials (higher is slower).");
+    budgetSlider_.setTooltip("Number of optimizer trials (higher is slower). Host-automatable via APVTS.");
     budgetSlider_.setWantsKeyboardFocus(true);
     addAndMakeVisible(budgetSlider_);
 
@@ -88,15 +85,14 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     estimateButton_.addListener(this);
     simulateButton_.addListener(this);
 
-    dryPathLabel_.setText("Dry: (none)", juce::dontSendNotification);
-    dryPathLabel_.setTitle("Dry WAV path");
-    targetPathLabel_.setText("Target: (none)", juce::dontSendNotification);
-    targetPathLabel_.setTitle("Target WAV path");
+    dryPathLabel_.setTitle("Dry WAV path (unprocessed input)");
+    targetPathLabel_.setTitle("Target WAV path (processed reference)");
     statusLabel_.setText("Ready — audio is pass-through", juce::dontSendNotification);
     statusLabel_.setTitle("Estimation status");
     addAndMakeVisible(dryPathLabel_);
     addAndMakeVisible(targetPathLabel_);
     addAndMakeVisible(statusLabel_);
+    syncPathLabels();
 
     results_.setMultiLine(true);
     results_.setReadOnly(true);
@@ -104,9 +100,18 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     results_.setTitle("Estimation results");
     results_.setText("Estimated settings appear here (true vs estimated when available).\n"
                      "Non-identifiable parameters are flagged and not treated as failures.\n"
-                     "Estimation runs on a background thread; audio stays pass-through.\n");
+                     "Estimation runs on a background thread; audio stays pass-through.\n"
+                     "Dry WAV = unprocessed input; target WAV = processed reference.\n");
     results_.setWantsKeyboardFocus(true);
     addAndMakeVisible(results_);
+
+    // APVTS attachments: UI writes host params; audio thread reads atomics only.
+    auto& apvts = processor_.getAPVTS();
+    chainAttachment_ = std::make_unique<ComboAttachment>(apvts, MixingPluginDecoderProcessor::paramChain, chainBox_);
+    optimizerAttachment_ = std::make_unique<ComboAttachment>(
+        apvts, MixingPluginDecoderProcessor::paramOptimizer, optimizerBox_);
+    budgetAttachment_ = std::make_unique<SliderAttachment>(
+        apvts, MixingPluginDecoderProcessor::paramBudget, budgetSlider_);
 
     // Stable keyboard tab order for accessibility.
     loadDryButton_.setExplicitFocusOrder(1);
@@ -124,10 +129,29 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
 
 MixingPluginDecoderEditor::~MixingPluginDecoderEditor()
 {
+    budgetAttachment_.reset();
+    chainAttachment_.reset();
+    optimizerAttachment_.reset();
     loadDryButton_.removeListener(this);
     loadTargetButton_.removeListener(this);
     estimateButton_.removeListener(this);
     simulateButton_.removeListener(this);
+}
+
+void MixingPluginDecoderEditor::syncPathLabels()
+{
+    const auto session = processor_.getSession();
+    if (session.dryWavPath.empty())
+        dryPathLabel_.setText("Dry (unprocessed input): (none)", juce::dontSendNotification);
+    else
+        dryPathLabel_.setText("Dry (unprocessed input): " + juce::String(session.dryWavPath),
+                              juce::dontSendNotification);
+
+    if (session.targetWavPath.empty())
+        targetPathLabel_.setText("Target (processed reference): (none)", juce::dontSendNotification);
+    else
+        targetPathLabel_.setText("Target (processed reference): " + juce::String(session.targetWavPath),
+                                 juce::dontSendNotification);
 }
 
 void MixingPluginDecoderEditor::applyControlColours()
@@ -223,7 +247,7 @@ void MixingPluginDecoderEditor::setBusy(bool busy)
 void MixingPluginDecoderEditor::chooseWav(bool dry)
 {
     auto chooser = std::make_shared<juce::FileChooser>(
-        dry ? "Select dry song WAV" : "Select target / reference WAV",
+        dry ? "Select dry WAV (unprocessed input)" : "Select target WAV (processed reference)",
         juce::File(),
         "*.wav");
     const auto browserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
@@ -233,15 +257,10 @@ void MixingPluginDecoderEditor::chooseWav(bool dry)
         if (!file.existsAsFile())
             return;
         if (dry)
-        {
             processor_.setDryWavPath(file.getFullPathName());
-            dryPathLabel_.setText("Dry: " + file.getFullPathName(), juce::dontSendNotification);
-        }
         else
-        {
             processor_.setTargetWavPath(file.getFullPathName());
-            targetPathLabel_.setText("Target: " + file.getFullPathName(), juce::dontSendNotification);
-        }
+        syncPathLabels();
     });
 }
 
@@ -258,17 +277,7 @@ void MixingPluginDecoderEditor::buttonClicked(juce::Button* button)
         return;
     }
 
-    const auto chainId = chainBox_.getSelectedId();
-    if (chainId == 2)
-        processor_.setChainPreset("waves");
-    else if (chainId == 3)
-        processor_.setChainPreset("fabfilter");
-    else
-        processor_.setChainPreset("pedalboard");
-
-    processor_.setOptimizer(optimizerBox_.getText());
-    processor_.setBudget(static_cast<int>(budgetSlider_.getValue()));
-
+    // Budget / optimizer / chain come from APVTS attachments; sync into session before job.
     const bool simulate = (button == &simulateButton_);
     setBusy(true);
     const bool queued = processor_.queueEstimation(simulate, [this](mpd::EstimationResult result)

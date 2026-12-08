@@ -18,6 +18,7 @@ private:
     void chooseWav(bool dry);
     void setBusy(bool busy);
     void applyControlColours();
+    void syncPathLabels();
 
     MixingPluginDecoderProcessor& processor_;
 
@@ -37,6 +38,13 @@ private:
     juce::Label targetPathLabel_;
     juce::Label statusLabel_;
     juce::TextEditor results_;
+
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
+    std::unique_ptr<SliderAttachment> budgetAttachment_;
+    std::unique_ptr<ComboAttachment> chainAttachment_;
+    std::unique_ptr<ComboAttachment> optimizerAttachment_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixingPluginDecoderEditor)
 };

@@ -7,9 +7,12 @@ This repo recovers mixing-plugin settings from dry/target audio (ST-ITO style). 
 ## Native plugin (`native/plugin/`)
 
 - Keep `processBlock` realtime-safe: no locks, allocations, file/network I/O, Python, or UI.
+- Host-facing params live in `AudioProcessorValueTreeState`; the audio thread reads `getRawParameterValue` atomics only — never the ValueTree. Editor controls use APVTS attachments.
+- Honor host bypass via `getBypassParameter()`; scrub NaN/Inf before leaving `processBlock`.
 - Run estimation and other heavy work on a background thread; marshal UI updates with `MessageManager::callAsync`.
 - Do not commit `.env`, audio, weights, or built `*.vst3` / artefacts (see `.gitignore`).
 - Vendor Waves/FabFilter paths come only from `WAVES_VST3_PATH` / `FABFILTER_VST3_PATH` — never hard-code machine paths.
+- In UI/docs copy: **dry WAV** = unprocessed input; **target WAV** = processed reference.
 
 ## Docs
 
