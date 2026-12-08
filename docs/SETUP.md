@@ -137,6 +137,7 @@ Without these files the code **falls back** to mel-spectrogram statistics so imp
 ## 5. Third-party VST3 (Waves, then FabFilter)
 
 Product path preference: **Waves → FabFilter → pedalboard (tests only)**.
+Only load VST3 paths you trust — see [SECURITY.md](../SECURITY.md).
 
 ### Find the binary path
 

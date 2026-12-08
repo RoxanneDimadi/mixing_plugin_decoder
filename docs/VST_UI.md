@@ -21,10 +21,18 @@ The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does 
 | Buses | Stereo in/out (mono also accepted if matched) |
 | State save/restore | `getStateInformation` / `setStateInformation` serialize `EstimationRequest` JSON via `mpd::PluginState` |
 | Threading | UI → `queueEstimation` → `juce::ThreadPool`; completion marshalled with `MessageManager::callAsync` |
+| Audio callback | `ScopedNoDenormals`; zero-sample early return; clear unused outs; no locks/IO/Python |
+| Editor | Constrained resize (`560×420`–`1400×1000`); a11y titles/tooltips; focus order; contrast text; busy status |
 | Model vs host | Estimator protocol + normalize/split helpers live in `native/core`; JUCE host is a thin UI shell |
 | Formats | VST3 + Standalone |
-| Vendor plugins | Waves / FabFilter paths from env (`WAVES_VST3_PATH`, `FABFILTER_VST3_PATH`); pedalboard for tests |
+| Vendor plugins | Waves / FabFilter paths from env (`WAVES_VST3_PATH`, `FABFILTER_VST3_PATH`); pedalboard for tests — see [SECURITY.md](../SECURITY.md) |
 | Windows CI | `.github/workflows/windows-vst.yml` builds Release artifacts + runs Catch2 |
+
+### Standards intentionally deferred
+
+- Host-automatable `AudioProcessorValueTreeState` params (custom JSON state covers the analyzer UI today).
+- Dedicated bypass parameter / silence flags / NaN scrubbing (true pass-through; add when DSP lands).
+- Custom LookAndFeel redesign (keep structural standards; refresh preview PNG if layout shifts).
 
 ## Layout
 
