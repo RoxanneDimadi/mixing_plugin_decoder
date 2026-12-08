@@ -14,10 +14,23 @@ inline constexpr const char* kCheckpointRootEnv = "MPD_CHECKPOINT_ROOT";
 
 inline std::optional<std::filesystem::path> getenvPath(const char* name)
 {
+#if defined(_MSC_VER)
+    char* raw = nullptr;
+    size_t len = 0;
+    if (_dupenv_s(&raw, &len, name) != 0 || raw == nullptr || raw[0] == '\0')
+    {
+        std::free(raw);
+        return std::nullopt;
+    }
+    std::filesystem::path path(raw);
+    std::free(raw);
+    return path;
+#else
     const char* raw = std::getenv(name);
     if (raw == nullptr || raw[0] == '\0')
         return std::nullopt;
     return std::filesystem::path(raw);
+#endif
 }
 
 inline std::optional<std::filesystem::path> wavesVst3Path()

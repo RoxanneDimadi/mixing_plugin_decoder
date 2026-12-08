@@ -223,36 +223,35 @@ bool MixingPluginDecoderProcessor::queueEstimation(bool simulateOnly,
     if (!estimating_.compare_exchange_strong(expected, true))
         return false;
 
-    // JUCE 8: addJob takes std::function<JobStatus()> or std::function<void()>,
-    // not (ThreadPoolJob&, jobName) — MSVC rejects the old two-arg form.
-    jobPool_.addJob(
-        [this, simulateOnly, cb = std::move(onComplete)]() -> juce::ThreadPoolJob::JobStatus
+    // JUCE 8 has addJob(std::function<JobStatus()>) and addJob(std::function<void()>).
+    // MSVC treats a returning lambda as ambiguous (C2668); wrap as void() explicitly.
+    std::function<void()> job = [this, simulateOnly, cb = std::move(onComplete)]()
+    {
+        mpd::EstimationResult result;
+        try
         {
-            mpd::EstimationResult result;
-            try
+            result = runEstimationLocked(simulateOnly);
+        }
+        catch (const std::exception& ex)
+        {
+            result.ok = false;
+            result.error = ex.what();
+        }
+        catch (...)
+        {
+            result.ok = false;
+            result.error = "unknown estimation failure";
+        }
+        estimating_.store(false);
+        if (cb)
+        {
+            juce::MessageManager::callAsync([cb, result]()
             {
-                result = runEstimationLocked(simulateOnly);
-            }
-            catch (const std::exception& ex)
-            {
-                result.ok = false;
-                result.error = ex.what();
-            }
-            catch (...)
-            {
-                result.ok = false;
-                result.error = "unknown estimation failure";
-            }
-            estimating_.store(false);
-            if (cb)
-            {
-                juce::MessageManager::callAsync([cb, result]()
-                {
-                    cb(result);
-                });
-            }
-            return juce::ThreadPoolJob::jobHasFinished;
-        });
+                cb(result);
+            });
+        }
+    };
+    jobPool_.addJob(std::move(job));
     return true;
 }
 

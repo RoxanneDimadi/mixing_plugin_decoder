@@ -115,8 +115,8 @@ void MixingPluginDecoderEditor::chooseWav(bool dry)
         dry ? "Select dry song WAV" : "Select target / reference WAV",
         juce::File(),
         "*.wav");
-    const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
-    chooser->launchAsync(flags, [this, dry, chooser](const juce::FileChooser& fc)
+    const auto browserFlags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    chooser->launchAsync(browserFlags, [this, dry, chooser](const juce::FileChooser& fc)
     {
         auto file = fc.getResult();
         if (!file.existsAsFile())
