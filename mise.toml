@@ -67,3 +67,26 @@ cmake --build native/plugin/build --config Release
 [tasks.check]
 description = "Lint + unit tests"
 depends = ["lint", "test"]
+
+[tasks.download-inventory]
+description = "Print download sizes (no network downloads)"
+run = "uv run python scripts/download_assets.py --inventory"
+
+[tasks.download-smoke]
+description = "Download AFx-Rep smoke checkpoint (~1.16 GiB) into checkpoints/"
+run = "uv run python scripts/download_assets.py --smoke"
+
+[tasks.download-clap]
+description = "Download optional LAION-CLAP checkpoint (~2.35 GiB)"
+run = "uv run python scripts/download_assets.py --with-clap"
+
+[tasks.e2e-smoke]
+description = "Sync deps, unit tests, synthetic estimation + bridge dry-run (pedalboard)"
+run = """
+uv sync --all-extras
+uv run python scripts/e2e_smoke.py
+"""
+
+[tasks.e2e-smoke-fast]
+description = "Synthetic estimation + bridge dry-run without re-running pytest"
+run = "uv run python scripts/e2e_smoke.py --skip-tests"

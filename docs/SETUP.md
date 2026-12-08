@@ -13,7 +13,7 @@ This guide covers Windows (PowerShell + Git Bash) and macOS/Linux. Do **not** co
 | git | Clone / PR | 2.40+ |
 | [uv](https://docs.astral.sh/uv/) | Python env + deps | Pins Python 3.12 |
 | [mise](https://mise.jdx.dev/) (optional) | Task runner (`mise.toml`) | Nice-to-have; scripts work via `uv run` |
-| Disk | MUSDB18-HQ + checkpoints | Plan ~40–80 GB if you pull full data |
+| Disk | Smoke checkpoints only | ~1–4 GB (`docs/DATA_DOWNLOADS.md`); full MUSDB+ckpts ~26 GB (optional) |
 | RAM | Rendering + ITO | 16 GB comfortable; 8 GB for quick tests |
 
 ### Install uv
@@ -81,14 +81,23 @@ uv run pytest --version
 
 ---
 
-## 3. Download datasets (full experiment)
+## 3. Download assets (size-gated)
 
-Unit tests and `mise run quick` **do not** need these.
+See **[DATA_DOWNLOADS.md](DATA_DOWNLOADS.md)** for the full size table. **Ask before any download set > 30 GB.**
 
-### MUSDB18-HQ
+Unit tests, `mise run quick`, and `mise run e2e-smoke` **do not** need MUSDB. Smoke prefers synthetic clips + optional AFx-Rep (~1.16 GiB).
+
+```bash
+uv run python scripts/download_assets.py --inventory   # sizes only
+mise run download-smoke                                  # AFx-Rep only
+# Full MUSDB18-HQ (~22.7 GB) is optional and opt-in:
+# uv run python scripts/download_assets.py --with-musdb
+```
+
+### Optional MUSDB18-HQ (full experiment)
 
 - **Link / license:** https://sigsep.github.io/datasets/musdb.html (HQ variant; research license — read before use).
-- **Size:** on the order of tens of GB (HQ stems).
+- **Size:** ~22.7 GB zip.
 - **Layout expected by configs:**
 
 ```text
@@ -97,7 +106,7 @@ data/musdb18hq/
   test/<song_name>/...
 ```
 
-**Check (after download):**
+**Check (after download + unzip):**
 
 ```bash
 uv run python -c "from pathlib import Path; p=Path('data/musdb18hq/train'); print('train songs', len(list(p.glob('*'))))"
@@ -111,14 +120,17 @@ Keep `data/` gitignored. Set `MPD_DATA_ROOT` in `.env` if you store data elsewhe
 
 Place under `checkpoints/` (gitignored) or `$MPD_CHECKPOINT_ROOT`:
 
-| Checkpoint | Role | Destination |
-|------------|------|-------------|
-| AFx-Rep (ST-ITO) | Primary effects-aware encoder | `checkpoints/afx_rep.pt` |
-| LAION-CLAP | Baseline / fallback embedding | `checkpoints/clap.pt` |
+| Checkpoint | Role | Destination | Approx size |
+|------------|------|-------------|-------------|
+| AFx-Rep (ST-ITO) | Primary effects-aware encoder | `checkpoints/afx_rep.pt` | ~1.16 GiB |
+| LAION-CLAP | Baseline / fallback embedding | `checkpoints/clap.pt` | ~2.35 GiB |
 
-Without these files the code **falls back** to mel-spectrogram statistics so imports and unit tests still work. Point YAML keys `embedding.afx_rep_checkpoint` / `embedding.clap_checkpoint` at your paths.
+```bash
+mise run download-smoke          # AFx-Rep
+mise run download-clap           # optional CLAP
+```
 
-Obtain weights from the upstream ST-ITO / CLAP releases cited in the papers; do not commit binaries.
+Without these files the code **falls back** to mel-spectrogram statistics so imports and unit tests still work. Point YAML keys `embedding.afx_rep_checkpoint` / `embedding.clap_checkpoint` at your paths. Do not commit binaries.
 
 ---
 
@@ -180,12 +192,14 @@ Configs: `configs/plugins_waves.yaml` (`env_var: WAVES_VST3_PATH`), `configs/plu
 
 ---
 
-## 6. Unit tests and quick test run
+## 6. Unit tests, quick test, and e2e smoke
 
 ```bash
 uv run ruff check .
 uv run pytest
 uv run python scripts/quick_test.py
+# Full smoke: sync + pytest + synthetic estimation + estimate_from_request bridge
+mise run e2e-smoke
 # or: mise run check && mise run quick
 ```
 
@@ -194,8 +208,9 @@ Expected success signals:
 - `ruff check` exits 0.
 - `pytest` shows passed tests (synthetic sine/noise only).
 - `quick_test.py` prints a JSON summary and ends with `quick_test: ok`.
+- `e2e_smoke.py` writes `outputs/e2e_smoke/e2e_smoke_result.json` with true vs estimated params and `e2e_smoke: ok`.
 
-No MUSDB, VST3, or checkpoints required for this step.
+No MUSDB, VST3, or checkpoints required for this step. Waves/FabFilter remain **local-only** via `.env`.
 
 ---
 
@@ -233,8 +248,9 @@ Once the PR branch is available on the remote you use:
 ```powershell
 cd "$env:USERPROFILE\Documents\personal projects\mixing_plugin_decoder"
 git fetch origin
-git checkout cursor/st-ito-research-scaffold-f4e6
+git checkout e2e-plugin-path   # or main after merge
 uv sync --all-extras
+mise run e2e-smoke
 ```
 
 Or merge via the open PR into `main`, then `git pull origin main`.
