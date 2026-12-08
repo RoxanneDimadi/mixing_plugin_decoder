@@ -223,8 +223,10 @@ bool MixingPluginDecoderProcessor::queueEstimation(bool simulateOnly,
     if (!estimating_.compare_exchange_strong(expected, true))
         return false;
 
+    // JUCE 8: addJob takes std::function<JobStatus()> or std::function<void()>,
+    // not (ThreadPoolJob&, jobName) — MSVC rejects the old two-arg form.
     jobPool_.addJob(
-        [this, simulateOnly, cb = std::move(onComplete)](juce::ThreadPoolJob&) -> juce::ThreadPoolJob::JobStatus
+        [this, simulateOnly, cb = std::move(onComplete)]() -> juce::ThreadPoolJob::JobStatus
         {
             mpd::EstimationResult result;
             try
@@ -250,8 +252,7 @@ bool MixingPluginDecoderProcessor::queueEstimation(bool simulateOnly,
                 });
             }
             return juce::ThreadPoolJob::jobHasFinished;
-        },
-        "mpd-estimate");
+        });
     return true;
 }
 
