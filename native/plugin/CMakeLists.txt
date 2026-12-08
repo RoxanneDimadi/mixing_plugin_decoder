@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
-project(MixingPluginDecoderVST VERSION 0.1.0 LANGUAGES CXX)
+# JUCE (and juceaide) pull in C sources; Ninja needs C enabled at the top level
+# or generate fails with missing CMAKE_C_COMPILE_OBJECT.
+project(MixingPluginDecoderVST VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
