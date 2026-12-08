@@ -7,6 +7,15 @@ namespace
 {
 juce::File findRepoRoot()
 {
+    // Prefer explicit env so an installed VST3 can still find the Python bridge.
+    if (auto fromEnv = mpd::repoRootFromEnv())
+    {
+        juce::File envRoot(fromEnv->string());
+        if (envRoot.getChildFile("pyproject.toml").existsAsFile()
+            && envRoot.getChildFile("scripts").isDirectory())
+            return envRoot;
+    }
+
     auto dir = juce::File::getCurrentWorkingDirectory();
     for (int i = 0; i < 8; ++i)
     {
@@ -128,7 +137,9 @@ void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName
     session_.chain.clear();
     if (presetName == "waves")
     {
-        mpd::PluginNode node;
+        // Placeholder ranges until VST3 param discovery fills the node.
+        // Keeps the results table / bridge usable when .env points at a plugin.
+        auto node = mpd::makePedalboardNode("compressor");
         node.name = "waves_plugin";
         node.source = mpd::PluginSource::Waves;
         if (auto resolved = mpd::resolveVendorVst3("waves"); resolved.ok)
@@ -137,7 +148,7 @@ void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName
     }
     else if (presetName == "fabfilter")
     {
-        mpd::PluginNode node;
+        auto node = mpd::makePedalboardNode("peak_eq");
         node.name = "fabfilter_plugin";
         node.source = mpd::PluginSource::FabFilter;
         if (auto resolved = mpd::resolveVendorVst3("fabfilter"); resolved.ok)

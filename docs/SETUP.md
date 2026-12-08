@@ -177,6 +177,7 @@ FABFILTER_VST3_PATH=/absolute/path/to/YourFabFilterPlugin.vst3
 MPD_DATA_ROOT=data
 MPD_CHECKPOINT_ROOT=checkpoints
 MPD_SAMPLE_RATE=44100
+MPD_REPO_ROOT=/absolute/path/to/mixing_plugin_decoder
 ```
 
 **Windows example line (PowerShell-created file contents):**

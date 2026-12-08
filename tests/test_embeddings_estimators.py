@@ -55,3 +55,37 @@ def test_pair_feature_concat() -> None:
     b = np.zeros(4, dtype=np.float32)
     feat = pair_feature(a, b)
     assert feat.shape[0] == 16
+
+
+def test_regressor_save_load(tmp_path) -> None:
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=(24, 8)).astype(np.float32)
+    y = rng.random((24, 2)).astype(np.float32)
+    model = ParameterRegressor(8, 2).fit(x, y)
+    path = tmp_path / "regressor.pt"
+    model.save(path, meta={"param_names": ["a", "b"]})
+    loaded = ParameterRegressor.load(path)
+    pred = loaded.predict(x[:3])
+    assert pred.shape == (3, 2)
+    assert loaded.meta.get("param_names") == ["a", "b"]
+
+
+def test_propose_effects_ranks_something() -> None:
+    from mixing_plugin_decoder.estimators.propose import propose_effects
+
+    chain = PluginChain([PluginSpec(name="distortion")])
+    dry = make_synthetic_clip(seconds=0.25, kind="mix", seed=3)
+    true = chain.sample_random_params(np.random.default_rng(0))
+    target = chain.render(dry, 44100, true)
+    proposals = propose_effects(
+        dry,
+        target,
+        get_embedding_backend("mel_stats"),
+        44100,
+        candidates=["distortion", "gain", "chorus"],
+        top_k=2,
+        budget_per_effect=6,
+        seed=0,
+    )
+    assert proposals
+    assert proposals[0].effect in {"distortion", "gain", "chorus"}
