@@ -169,10 +169,39 @@ void MixingPluginDecoderProcessor::setOptimizer(const juce::String& optimizer)
     requestMeta_.optimizer = optimizer.toStdString();
 }
 
+void MixingPluginDecoderProcessor::setEmbedding(const juce::String& embedding)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    requestMeta_.embedding = embedding.toStdString();
+}
+
 void MixingPluginDecoderProcessor::setBudget(int budget)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     requestMeta_.budget = juce::jlimit(8, 4096, budget);
+}
+
+juce::String MixingPluginDecoderProcessor::exportLastResultJson() const
+{
+    // Mirror scripts/estimate_from_request.py payload fields used by the bridge.
+    auto result = getLastResult();
+    juce::DynamicObject::Ptr root = new juce::DynamicObject();
+    root->setProperty("ok", result.ok);
+    root->setProperty("error", juce::String(result.error));
+    root->setProperty("best_loss", result.bestLoss);
+    juce::Array<juce::var> rows;
+    for (const auto& row : result.rows)
+    {
+        juce::DynamicObject::Ptr obj = new juce::DynamicObject();
+        obj->setProperty("parameter", juce::String(row.parameterKey));
+        obj->setProperty("true_norm", row.trueNorm);
+        obj->setProperty("estimated_norm", row.estimatedNorm);
+        obj->setProperty("abs_error", row.absError);
+        obj->setProperty("non_identifiable", row.nonIdentifiable);
+        rows.add(juce::var(obj.get()));
+    }
+    root->setProperty("rows", juce::var(rows));
+    return juce::JSON::toString(juce::var(root.get()), true);
 }
 
 void MixingPluginDecoderProcessor::applyResultToSession(const mpd::EstimationResult& result)

@@ -26,7 +26,25 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 | Embeddings | AFx-Rep (primary, checkpoint optional), CLAP (optional), mel-stats (always-on baseline) |
 | ITO | Black-box search minimizing embedding distance between re-render and target |
 | Regressor | Small MLP / ridge mapping concatenated dry/target features to normalized params |
+| Warm-start | Regressor prediction seeds CMA-ES / Optuna / random (product default) |
 | Evaluation | RQ1 MAE + bootstrap CI; RQ2 MR-STFT / embedding / loudness; RQ3 listening protocol |
+| Protocols | `protocols/synthetic_smoke.csv` fixed offline lists |
+
+## Training command (regressor baseline)
+
+```bash
+uv run python scripts/download_assets.py --ensure-regressor --force
+# writes checkpoints/regressor.pt (+ .meta.json)
+# config: configs/regressor.yaml (song-based split, mel_stats, seed=0)
+```
+
+## Offline accuracy gate (synthetic)
+
+```bash
+uv run python scripts/accuracy_check.py --force-train
+```
+
+See `docs/RESULTS.md` for the latest gate numbers. Product path = **CMA-ES + regressor warm-start**.
 
 ## Data
 

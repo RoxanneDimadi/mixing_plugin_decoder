@@ -1,0 +1,25 @@
+name: python-ci
+
+on:
+  push:
+    branches: [main, "mixer-effect-detection-*"]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: true
+      - name: Sync
+        run: uv sync --all-extras
+      - name: Ruff
+        run: uv run ruff check .
+      - name: Pytest
+        run: uv run pytest
+      - name: Reproducibility
+        run: uv run python scripts/check_reproducibility.py
+      - name: Accuracy gate (fast)
+        run: uv run python scripts/accuracy_check.py --trials 4 --force-train

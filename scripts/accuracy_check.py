@@ -71,6 +71,11 @@ def main(argv: list[str] | None = None) -> int:
     load_env()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--trials", type=int, default=16)
+    parser.add_argument(
+        "--fast",
+        action="store_true",
+        help="Shorthand for --trials 4 (CI).",
+    )
     parser.add_argument("--force-train", action="store_true")
     parser.add_argument(
         "--out",
@@ -78,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Where to write the JSON report",
     )
     args = parser.parse_args(argv)
+    if args.fast:
+        args.trials = min(args.trials, 4)
 
     ckpt = get_checkpoint_root() / "regressor.pt"
     if not ckpt.is_absolute():

@@ -3,10 +3,11 @@
 ## Product flow
 
 1. Load the **Mixing Plugin Decoder** VST3 in a DAW (or the JUCE Standalone build).
-2. Choose a **dry** song WAV and a **target** (processed) WAV.
+2. Choose a **dry** song WAV and a **target** (processed) WAV — buttons or **drag-and-drop** (left = dry, right = target).
 3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
-4. Run estimation (CMA-ES / Optuna / random via the Python ST-ITO bridge) — queued on a **background ThreadPool job**.
-5. Read **estimated settings next to true/normalized values** in the results panel. Non-identifiable parameters are flagged.
+4. Pick optimizer (`cmaes` / `optuna` / `random` / `regressor`) and embedding (`mel_stats` / `afx_rep` / `clap`).
+5. Run estimation via the Python ST-ITO bridge — queued on a **background ThreadPool job**.
+6. Inspect **true vs estimated** in the results **table**; export JSON for offline review. Non-identifiable parameters are flagged.
 
 The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does not touch disk or Python. Applying estimated settings into a live FX chain is future work.
 

@@ -42,3 +42,19 @@ See [DATA_DOWNLOADS.md](DATA_DOWNLOADS.md): MUSDB18-HQ, AFx-Rep (+ optional CLAP
 - Data-quality checks (duplicates, missing, dtypes, range imbalance).
 - Report random-search baselines before trusting accuracy.
 - Exclude non-identifiable parameters from failure counts.
+- Fixed protocols under `protocols/` + `scripts/check_reproducibility.py`.
+- Peer references: [ST-ITO](https://github.com/csteinmetz1/st-ito), [DeepAFx-ST](https://github.com/adobe-research/DeepAFx-ST), [VoxEffects](https://github.com/nii-yamagishilab/VoxEffects), [pedalboard](https://github.com/spotify/pedalboard).
+
+## Pipeline steps (and gaps)
+
+| Step | Status | Peer analogue |
+|------|--------|---------------|
+| Dry/target optim CLI | `scripts/run_optim.py` | st-ito `run_optim.py` |
+| Dataset card | `docs/DATASET_CARD.md` | datasheets / VoxEffects README |
+| Model card | `docs/MODEL_CARD.md` | ML model cards |
+| Reproducibility checker | `scripts/check_reproducibility.py` | VoxEffects |
+| Accuracy vs baseline gate | `scripts/accuracy_check.py` | ML baseline gates |
+| Fixed protocols | `protocols/*.csv` | VoxEffects `protocols/` |
+| AFx-Rep real forward | download OK; Lightning module not vendored | st-ito `load_param_model` |
+| Full MUSDB RQ tables | placeholders | DeepAFx-ST / ST-ITO eval |
+| Listening audio renders | protocol only | MUSHRA packs |
