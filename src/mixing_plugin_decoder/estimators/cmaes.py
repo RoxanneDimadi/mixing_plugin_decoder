@@ -13,6 +13,7 @@ def cmaes_minimize(
     dim: int,
     budget: int = 64,
     seed: int = 0,
+    x0: NDArray[np.floating] | None = None,
 ) -> tuple[NDArray[np.float64], float, list[float]]:
     """Minimize objective(x) for x in [0, 1]^dim using CMA-ES when available."""
     try:
@@ -21,16 +22,22 @@ def cmaes_minimize(
         # Fallback: random search with same budget.
         from mixing_plugin_decoder.estimators.random_search import random_search
 
-        return random_search(objective, dim=dim, budget=budget, seed=seed)
+        return random_search(objective, dim=dim, budget=budget, seed=seed, x0=x0)
 
-    rng_seed = seed
-    x0 = np.full(dim, 0.5)
-    sigma0 = 0.25
+    start = (
+        np.clip(np.asarray(x0, dtype=np.float64).ravel(), 0.0, 1.0)
+        if x0 is not None
+        else np.full(dim, 0.5)
+    )
+    if start.size != dim:
+        raise ValueError(f"x0 size {start.size} != dim {dim}")
+    # Tighter sigma when warm-started so search refines instead of wandering.
+    sigma0 = 0.12 if x0 is not None else 0.25
     opts = {
         "bounds": [0.0, 1.0],
         "maxfevals": budget,
         "verbose": -9,
-        "seed": rng_seed,
+        "seed": seed,
     }
     history: list[float] = []
 
@@ -40,7 +47,7 @@ def cmaes_minimize(
         history.append(loss)
         return loss
 
-    result = cma.fmin(_wrapped, x0.tolist(), sigma0, options=opts)
+    result = cma.fmin(_wrapped, start.tolist(), sigma0, options=opts)
     best = np.clip(np.asarray(result[0], dtype=np.float64), 0.0, 1.0)
     best_loss = float(result[1])
     return best, best_loss, history

@@ -84,6 +84,10 @@ run = "uv run python scripts/download_assets.py --with-clap"
 description = "Train/save local pedalboard parameter regressor into checkpoints/"
 run = "uv run python scripts/download_assets.py --ensure-regressor"
 
+[tasks.accuracy-check]
+description = "Held-out synthetic accuracy gate (warm-started CMA-ES vs random)"
+run = "uv run python scripts/accuracy_check.py --force-train"
+
 [tasks.e2e-smoke]
 description = "Sync deps, unit tests, synthetic estimation + bridge dry-run (pedalboard)"
 run = """

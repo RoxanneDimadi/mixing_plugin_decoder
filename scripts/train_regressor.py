@@ -54,11 +54,12 @@ def main(argv: list[str] | None = None) -> int:
     clips_per_song = int(
         args.clips_per_song or cfg.get("data", {}).get("clips_per_song", 4)
     )
+    clip_seconds = float(cfg.get("data", {}).get("clip_seconds", 1.0))
     frame = render_synthetic_dataset(
         chain,
         song_ids=[f"song_{i}" for i in range(n_songs)],
         clips_per_song=clips_per_song,
-        seconds=0.5,
+        seconds=clip_seconds,
         sample_rate=sr,
         seed=int(cfg.get("seed", 0)),
     )
@@ -73,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
         rng = np.random.default_rng(1)
         for _, row in split.iterrows():
             dry = make_synthetic_clip(
-                seconds=0.5,
+                seconds=clip_seconds,
                 sample_rate=sr,
                 kind="mix",
                 seed=int(rng.integers(0, 10_000)),

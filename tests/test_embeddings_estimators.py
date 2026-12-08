@@ -38,6 +38,25 @@ def test_ito_random_runs() -> None:
     )
     assert result.best_vector.shape == (1,)
     assert len(result.history) == 8
+    assert result.warm_started is False
+
+
+def test_ito_warm_start_flag() -> None:
+    chain = PluginChain([PluginSpec(name="gain")])
+    dry = make_synthetic_clip(seconds=0.2, kind="sine", seed=2)
+    true = {"0:gain:gain_db": -3.0}
+    target = chain.render(dry, 44100, true)
+    x0 = chain.normalize(true)
+    result = run_ito(
+        dry,
+        target,
+        chain,
+        get_embedding_backend("mel_stats"),
+        44100,
+        ITOConfig(optimizer="random", budget=4, seed=0, x0=x0),
+    )
+    assert result.warm_started is True
+    assert result.best_loss <= 1e-6
 
 
 def test_regressor_fit_predict() -> None:

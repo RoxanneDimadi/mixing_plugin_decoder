@@ -248,13 +248,29 @@ def main(argv: list[str] | None = None) -> int:
         if not true:
             true = chain.sample_random_params(rng)
 
-    optimizer = str(req.get("optimizer") or "random").lower().strip()
+    optimizer = str(req.get("optimizer") or "cmaes").lower().strip()
     regressor_ckpt = Path(
         args.regressor_checkpoint
         or (get_checkpoint_root() / "regressor.pt")
     )
     if not regressor_ckpt.is_absolute():
         regressor_ckpt = ROOT / regressor_ckpt
+
+    warm_start = None
+    warm_notes = ""
+    if regressor_ckpt.exists() and chain.vector_size() > 0:
+        try:
+            model = ParameterRegressor.load(regressor_ckpt)
+            if int(model.n_out) == chain.vector_size():
+                feat = pair_feature(
+                    embedder.embed(dry, sr),
+                    embedder.embed(target, sr),
+                )
+                if feat.shape[0] == int(model.n_in):
+                    warm_start = model.predict(feat[None, :])[0]
+                    warm_notes = "regressor warm-start"
+        except Exception as exc:  # noqa: BLE001 - warm-start is best-effort
+            warm_notes = f"regressor warm-start skipped ({exc})"
 
     if optimizer == "regressor":
         if not regressor_ckpt.exists():
@@ -279,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
         identifiable, skipped = filter_identifiable(rows, chain)
         notes = "regressor direct estimate"
     else:
-        ito_optimizer = optimizer if optimizer in {"cmaes", "optuna", "random"} else "random"
+        ito_optimizer = optimizer if optimizer in {"cmaes", "optuna", "random"} else "cmaes"
         ito = run_ito(
             dry,
             target,
@@ -288,8 +304,9 @@ def main(argv: list[str] | None = None) -> int:
             sr,
             ITOConfig(
                 optimizer=ito_optimizer,  # type: ignore[arg-type]
-                budget=int(req.get("budget") or 32),
+                budget=int(req.get("budget") or 96),
                 seed=0,
+                x0=warm_start,
             ),
         )
         best_loss = ito.best_loss
@@ -302,6 +319,8 @@ def main(argv: list[str] | None = None) -> int:
         )
         if args.allow_vst3 and not vendor_fallbacks:
             notes = "VST3 allowed when .env paths resolve"
+        if warm_notes:
+            notes = f"{notes}; {warm_notes}"
 
     payload = {
         "ok": True,
