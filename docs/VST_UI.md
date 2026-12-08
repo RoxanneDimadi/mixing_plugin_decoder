@@ -1,5 +1,7 @@
 # C++ VST3 plugin UI
 
+Editor layout preview (mock): [plugin-ui.md](plugin-ui.md).
+
 ## Product flow
 
 1. Load the **Mixing Plugin Decoder** VST3 in a DAW (or the JUCE Standalone build).
