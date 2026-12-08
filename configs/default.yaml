@@ -2,15 +2,18 @@
 sample_rate: 44100
 seed: 0
 data:
+  # Override with MPD_DATA_ROOT (e.g. course MUSDB+Aalto tree).
   root: data
   manifest: data/manifests/renders.csv
-  songs_glob: data/musdb18hq/train/*/
+  renders_dir: data/renders
+  songs_glob: raw/musdb18hq/train/*/
+  musdb_stem: mixture
   clips_per_song: 4
   clip_seconds: 4.0
   test_size: 0.2
   song_column: song_id
 embedding:
-  name: mel_stats  # swap to afx_rep when checkpoint is installed
+  name: afx_rep  # falls back to mel_stats FX cues if checkpoint missing
   afx_rep_checkpoint: checkpoints/afx_rep.pt
   clap_checkpoint: checkpoints/clap.pt
 plugins:

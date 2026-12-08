@@ -26,11 +26,22 @@ uv run pytest
 mise run quick        # synthetic ITO with pedalboard
 mise run e2e-smoke    # sync + tests + estimation + UI bridge dry-run
 mise run download-inventory   # print checkpoint/dataset sizes (no download)
+mise run ensure-regressor     # train/save checkpoints/regressor.pt
 mise run native-test  # Catch2 suite under native/core (no JUCE)
 # Plugin (needs network once for JUCE 8.0.6 FetchContent):
 #   cmake -S native/plugin -B native/plugin/build -DMPD_FETCH_JUCE=ON
 #   cmake --build native/plugin/build --config Release
 ```
+
+CLI shortcuts (same scripts): `mpd download --ensure-regressor`, `mpd estimate --request-json ...`, `mpd e2e-smoke`.
+
+```bash
+mise run repro-check
+mise run accuracy-check
+uv run python scripts/run_optim.py dry.wav --target wet.wav --budget 64
+```
+
+Peer-aligned docs: [DATASET_CARD.md](docs/DATASET_CARD.md), [REPRODUCIBILITY.md](docs/REPRODUCIBILITY.md), [RESULTS.md](docs/RESULTS.md). References: [ST-ITO](https://github.com/csteinmetz1/st-ito), [DeepAFx-ST](https://github.com/adobe-research/DeepAFx-ST), [VoxEffects](https://github.com/nii-yamagishilab/VoxEffects), [pedalboard](https://github.com/spotify/pedalboard).
 
 Smoke stays under ~4 GB of optional checkpoints (or 0 with mel-stats fallback). Full MUSDB18-HQ (~22.7 GB) is optional — see [docs/DATA_DOWNLOADS.md](docs/DATA_DOWNLOADS.md). Setup: [docs/SETUP.md](docs/SETUP.md). Windows binaries: [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md).
 

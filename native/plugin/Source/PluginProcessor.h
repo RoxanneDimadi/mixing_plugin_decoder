@@ -45,7 +45,9 @@ public:
     void setTargetWavPath(const juce::String& path);
     void setChainPreset(const juce::String& presetName);
     void setOptimizer(const juce::String& optimizer);
+    void setEmbedding(const juce::String& embedding);
     void setBudget(int budget);
+    juce::String exportLastResultJson() const;
 
     /** Queue estimation on a background job. Never call from the audio thread. */
     bool queueEstimation(bool simulateOnly, std::function<void(mpd::EstimationResult)> onComplete);

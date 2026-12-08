@@ -12,7 +12,15 @@ def test_no_env_example() -> None:
 
 
 def test_docs_present() -> None:
-    for rel in ["README.md", "docs/SETUP.md", "docs/RESULTS.md", "docs/MODEL_CARD.md"]:
+    for rel in [
+        "README.md",
+        "docs/SETUP.md",
+        "docs/RESULTS.md",
+        "docs/MODEL_CARD.md",
+        "docs/DATASET_CARD.md",
+        "docs/REPRODUCIBILITY.md",
+        "protocols/synthetic_smoke.csv",
+    ]:
         assert (ROOT / rel).is_file()
 
 

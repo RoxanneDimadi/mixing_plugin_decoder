@@ -20,6 +20,8 @@ dependencies = [
   "torchaudio>=2.2",
   "tqdm>=4.66",
   "pandas>=2.2",
+  "torchlibrosa>=0.1.0",
+  "pyarrow>=26.0.1",
 ]
 
 [project.optional-dependencies]

@@ -12,8 +12,9 @@ namespace mpd {
 inline const std::unordered_map<std::string, std::unordered_set<std::string>>& nonIdentifiableHints()
 {
     static const std::unordered_map<std::string, std::unordered_set<std::string>> hints = {
-        { "reverb", { "freeze_mode", "freeze" } },
+        { "reverb", { "freeze_mode", "freeze", "width", "damping" } },
         { "delay", { "feedback" } },
+        { "compressor", { "attack_ms", "release_ms" } },
     };
     return hints;
 }

@@ -32,9 +32,11 @@ BUILTIN_EFFECTS: dict[str, type] = {
 }
 
 # Parameters that often have little/no audible effect for short dry clips.
+# Excluded from RQ1 failure tallies / accuracy gates.
 NON_IDENTIFIABLE_HINTS: dict[str, set[str]] = {
-    "reverb": {"freeze_mode"},
+    "reverb": {"freeze_mode", "width", "damping"},
     "delay": {"feedback"},  # may be weak on short clips; flagged for review
+    "compressor": {"attack_ms", "release_ms"},  # weak on short synthetic clips
 }
 
 

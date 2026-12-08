@@ -92,6 +92,19 @@ ASSETS: list[Asset] = [
             "before download. Not part of the smoke path; synthetic clips are enough."
         ),
     ),
+    Asset(
+        key="regressor",
+        label="Pedalboard parameter regressor (local train)",
+        url="local://train_regressor",
+        dest_rel="regressor.pt",
+        size_bytes=2_000_000,  # tiny MLP; trained locally, not fetched remotely
+        group="smoke",
+        notes=(
+            "Direct dry/target→params MLP for the default compressor+reverb pedalboard chain. "
+            "Created with `scripts/train_regressor.py` / `--ensure-regressor` "
+            "(no remote download)."
+        ),
+    ),
 ]
 
 
@@ -114,6 +127,8 @@ def _select_assets(args: argparse.Namespace) -> list[Asset]:
         selected.extend([by_key["beats"], by_key["fxencoder"]])
     if args.with_musdb:
         selected.append(by_key["musdb18hq"])
+    if args.ensure_regressor:
+        selected.append(by_key["regressor"])
     if args.only:
         selected = [by_key[k] for k in args.only]
     # De-dupe preserving order
@@ -124,6 +139,34 @@ def _select_assets(args: argparse.Namespace) -> list[Asset]:
             seen.add(a.key)
             out.append(a)
     return out
+
+
+def _ensure_regressor(dest: Path, force: bool) -> None:
+    """Train the baseline regressor locally when missing (or when --force)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and not force:
+        print(f"skip (exists): {dest}")
+        return
+    print(f"training local regressor -> {dest}")
+    code = subprocess_run_train(dest)
+    if code != 0:
+        raise SystemExit(f"regressor training failed with exit code {code}")
+    if not dest.exists():
+        raise SystemExit(f"regressor training did not write {dest}")
+    print(f"  wrote {dest} ({_fmt_bytes(dest.stat().st_size)})")
+
+
+def subprocess_run_train(dest: Path) -> int:
+    import subprocess
+
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts" / "train_regressor.py"),
+        "--checkpoint",
+        str(dest),
+    ]
+    print("+", " ".join(cmd))
+    return subprocess.run(cmd, cwd=str(ROOT), check=False).returncode
 
 
 def inventory_table(assets: list[Asset] | None = None) -> str:
@@ -155,22 +198,50 @@ def _dest_for(asset: Asset) -> Path:
 
 
 def _download(asset: Asset, dest: Path, force: bool) -> None:
+    if asset.url.startswith("local://"):
+        _ensure_regressor(dest, force=force)
+        return
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and not force:
         print(f"skip (exists): {dest}")
+    else:
+        tmp = dest.with_suffix(dest.suffix + ".partial")
+        print(f"downloading {asset.label}")
+        print(f"  url:  {asset.url}")
+        print(f"  dest: {dest}")
+        print(f"  size: {_fmt_bytes(asset.size_bytes)}")
+        try:
+            with urllib.request.urlopen(asset.url, timeout=120) as resp, tmp.open(
+                "wb"
+            ) as out:
+                shutil.copyfileobj(resp, out, length=1024 * 1024)
+        except urllib.error.HTTPError as exc:
+            if tmp.exists():
+                tmp.unlink()
+            raise SystemExit(f"download failed for {asset.key}: HTTP {exc.code}") from exc
+        except Exception:
+            if tmp.exists():
+                tmp.unlink()
+            raise
+        tmp.replace(dest)
+        print(f"  wrote {dest} ({_fmt_bytes(dest.stat().st_size)})")
+
+    # AFx-Rep needs the Lightning config beside the weights for Cnn14 hyperparameters.
+    if asset.key == "afx_rep":
+        _download_afx_config(dest.parent, force=force)
+
+
+def _download_afx_config(ckpt_dir: Path, force: bool) -> None:
+    url = "https://huggingface.co/csteinmetz1/afx-rep/resolve/main/config.yaml"
+    dest = ckpt_dir / "config.yaml"
+    if dest.exists() and not force:
+        print(f"skip (exists): {dest}")
         return
-    tmp = dest.with_suffix(dest.suffix + ".partial")
-    print(f"downloading {asset.label}")
-    print(f"  url:  {asset.url}")
-    print(f"  dest: {dest}")
-    print(f"  size: {_fmt_bytes(asset.size_bytes)}")
+    tmp = dest.with_suffix(".yaml.partial")
+    print(f"downloading AFx-Rep config.yaml -> {dest}")
     try:
-        with urllib.request.urlopen(asset.url, timeout=120) as resp, tmp.open("wb") as out:
-            shutil.copyfileobj(resp, out, length=1024 * 1024)
-    except urllib.error.HTTPError as exc:
-        if tmp.exists():
-            tmp.unlink()
-        raise SystemExit(f"download failed for {asset.key}: HTTP {exc.code}") from exc
+        with urllib.request.urlopen(url, timeout=60) as resp, tmp.open("wb") as out:
+            shutil.copyfileobj(resp, out)
     except Exception:
         if tmp.exists():
             tmp.unlink()
@@ -213,6 +284,11 @@ def main(argv: list[str] | None = None) -> int:
         "--with-musdb",
         action="store_true",
         help="Include full MUSDB18-HQ zip (~22.7 GiB). Opt-in only; not smoke.",
+    )
+    parser.add_argument(
+        "--ensure-regressor",
+        action="store_true",
+        help="Train/save the local pedalboard parameter regressor (~2 MiB).",
     )
     parser.add_argument(
         "--only",
@@ -266,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         if not selected and not args.inventory:
             print(
                 "\nNo download selection. Pass --smoke / --all-smoke-checkpoints / "
-                "--with-clap / --with-musdb / --only, or --inventory."
+                "--with-clap / --with-musdb / --ensure-regressor / --only, or --inventory."
             )
         return 0
 

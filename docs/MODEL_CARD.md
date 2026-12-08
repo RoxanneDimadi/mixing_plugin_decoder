@@ -26,7 +26,25 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 | Embeddings | AFx-Rep (primary, checkpoint optional), CLAP (optional), mel-stats (always-on baseline) |
 | ITO | Black-box search minimizing embedding distance between re-render and target |
 | Regressor | Small MLP / ridge mapping concatenated dry/target features to normalized params |
+| Warm-start | Regressor prediction seeds CMA-ES / Optuna / random (product default) |
 | Evaluation | RQ1 MAE + bootstrap CI; RQ2 MR-STFT / embedding / loudness; RQ3 listening protocol |
+| Protocols | `protocols/synthetic_smoke.csv` fixed offline lists |
+
+## Training command (regressor baseline)
+
+```bash
+uv run python scripts/download_assets.py --ensure-regressor --force
+# writes checkpoints/regressor.pt (+ .meta.json)
+# config: configs/regressor.yaml (song-based split, mel_stats, seed=0)
+```
+
+## Offline accuracy gate (synthetic)
+
+```bash
+uv run python scripts/accuracy_check.py --force-train
+```
+
+See `docs/RESULTS.md` for the latest gate numbers. Product path = **CMA-ES + regressor warm-start**.
 
 ## Data
 
@@ -58,7 +76,9 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 
 ## Limitations
 
-- AFx-Rep / CLAP forward paths are stubbed until checkpoints are installed (mel-stats fallback).
+- AFx-Rep loads the Hugging Face Lightning encoder weights into a vendored Cnn14 (`embeddings/afx_cnn14.py`). Requires `checkpoints/afx_rep.pt` plus `checkpoints/config.yaml` (both from `download_assets.py --smoke`). Without them, FX-cue mel-stats is used.
+- A local `regressor.pt` (compressor+reverb pedalboard) can be trained via `mise run ensure-regressor` for fast direct estimates.
+- Empty chains can auto-propose likely pedalboard effects (`--propose-effects` / empty session chain).
 - VST3 loading is host/OS dependent and unavailable in typical CI.
 - Short synthetic clips understate parameters that need long tails (reverb/delay).
 

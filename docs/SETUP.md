@@ -112,7 +112,12 @@ data/musdb18hq/
 uv run python -c "from pathlib import Path; p=Path('data/musdb18hq/train'); print('train songs', len(list(p.glob('*'))))"
 ```
 
-Keep `data/` gitignored. Set `MPD_DATA_ROOT` in `.env` if you store data elsewhere.
+Keep `data/` gitignored. Set `MPD_DATA_ROOT` in `.env` if you store data elsewhere (for example the course tree with `raw/musdb18hq` + `processed/aalto`). Then:
+
+```bash
+uv run python scripts/render_data.py --from-musdb --limit-songs 4
+uv run python scripts/render_data.py --from-aalto --limit 32
+```
 
 ---
 
@@ -177,6 +182,7 @@ FABFILTER_VST3_PATH=/absolute/path/to/YourFabFilterPlugin.vst3
 MPD_DATA_ROOT=data
 MPD_CHECKPOINT_ROOT=checkpoints
 MPD_SAMPLE_RATE=44100
+MPD_REPO_ROOT=/absolute/path/to/mixing_plugin_decoder
 ```
 
 **Windows example line (PowerShell-created file contents):**

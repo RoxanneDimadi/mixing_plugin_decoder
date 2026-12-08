@@ -22,6 +22,8 @@ class ITOConfig:
     budget: int = 64
     metric: str = "l2"
     seed: int = 0
+    # Optional normalized warm-start in [0, 1]^dim (e.g. regressor prediction).
+    x0: NDArray[np.floating] | None = None
 
 
 @dataclass
@@ -31,6 +33,7 @@ class ITOResult:
     best_loss: float
     history: list[float]
     optimizer: str
+    warm_started: bool = False
 
 
 def _objective_factory(
@@ -65,20 +68,21 @@ def run_ito(
         dry, target_emb, chain, embedder, sample_rate, cfg.metric
     )
     dim = chain.vector_size()
+    x0 = cfg.x0
 
     if cfg.optimizer == "cmaes":
         best_vec, best_loss, history = cmaes_minimize(
-            objective, dim=dim, budget=cfg.budget, seed=cfg.seed
+            objective, dim=dim, budget=cfg.budget, seed=cfg.seed, x0=x0
         )
     elif cfg.optimizer == "optuna":
         best_vec, best_loss, history = optuna_minimize(
-            objective, dim=dim, budget=cfg.budget, seed=cfg.seed
+            objective, dim=dim, budget=cfg.budget, seed=cfg.seed, x0=x0
         )
     elif cfg.optimizer == "random":
         from mixing_plugin_decoder.estimators.random_search import random_search
 
         best_vec, best_loss, history = random_search(
-            objective, dim=dim, budget=cfg.budget, seed=cfg.seed
+            objective, dim=dim, budget=cfg.budget, seed=cfg.seed, x0=x0
         )
     else:
         raise ValueError(f"Unknown optimizer {cfg.optimizer!r}")
@@ -89,6 +93,7 @@ def run_ito(
         best_loss=float(best_loss),
         history=history,
         optimizer=cfg.optimizer,
+        warm_started=x0 is not None,
     )
 
 

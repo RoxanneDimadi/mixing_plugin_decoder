@@ -16,6 +16,7 @@ uv run python scripts/download_assets.py --inventory
 | Asset | Group | Approx size | Script key | Destination |
 |-------|-------|-------------|------------|-------------|
 | **AFx-Rep** (`afx-rep.ckpt`) | smoke | **~1.16 GiB** | `afx_rep` | `checkpoints/afx_rep.pt` |
+| **Parameter regressor** | smoke (local train) | **~2 MiB** | `regressor` | `checkpoints/regressor.pt` |
 | **LAION-CLAP** music ckpt | optional checkpoint | **~2.35 GiB** | `clap` | `checkpoints/clap.pt` |
 | BEATs companion | optional checkpoint | ~361 MiB | `beats` | `checkpoints/BEATs_iter3_plus_AS2M.pt` |
 | FXencoder_ps companion | optional checkpoint | ~326 MiB | `fxencoder` | `checkpoints/FXencoder_ps.pt` |
@@ -54,11 +55,16 @@ cmake -S native/core -B native/core/build && cmake --build native/core/build && 
 mise run download-smoke
 # or: uv run python scripts/download_assets.py --smoke
 
+# Train/save the local pedalboard parameter regressor (no remote fetch)
+mise run ensure-regressor
+# or: uv run python scripts/download_assets.py --ensure-regressor
+# or: mpd download --ensure-regressor
+
 # Optional CLAP baseline (~2.35 GiB extra)
 mise run download-clap
 ```
 
-Weights land under `checkpoints/` (gitignored) or `$MPD_CHECKPOINT_ROOT`. Without them the code falls back to **mel-spectrogram statistics** so smoke / unit tests still work.
+Weights land under `checkpoints/` (gitignored) or `$MPD_CHECKPOINT_ROOT`. Without AFx-Rep/CLAP the code falls back to **mel-spectrogram statistics** (with FX cues) so smoke / unit tests still work. The regressor is created locally and used when the UI/bridge sets `optimizer: "regressor"`.
 
 ## Optional: full MUSDB18-HQ
 
@@ -72,6 +78,25 @@ uv run python scripts/download_assets.py --with-musdb
 # Then unzip into data/musdb18hq/{train,test}/...
 ```
 
+### Already have MUSDB / Aalto locally?
+
+Point `.env` at the course (or any) data root that contains `raw/musdb18hq` and/or `processed/aalto`:
+
+```bash
+MPD_DATA_ROOT=C:\path\to\...\data
+```
+
+Then render:
+
+```bash
+# Pedalboard FX on MUSDB mixtures (smoke: --limit-songs 4)
+uv run python scripts/render_data.py --from-musdb --limit-songs 4 --write-audio
+
+# Aalto dry→wet tape pairs (targets are real tape captures; no synthetic FX)
+uv run python scripts/render_data.py --from-aalto --limit 32
+```
+
+`--smoke` also pulls `checkpoints/config.yaml` next to `afx_rep.pt` so the vendored Cnn14 can load AFx-Rep weights for a real forward pass.
 Prefer synthetic clips (`mise run e2e-smoke` / `mise run quick`) until you need full-song experiments. Full MUSDB is **not** required for the product dry-run path.
 
 ## Optional ST-ITO companions
@@ -97,7 +122,10 @@ FABFILTER_VST3_PATH=/absolute/path/to/FabFilterPlugin.vst3
 MPD_DATA_ROOT=data
 MPD_CHECKPOINT_ROOT=checkpoints
 MPD_SAMPLE_RATE=44100
+MPD_REPO_ROOT=/absolute/path/to/mixing_plugin_decoder
 ```
+
+`MPD_REPO_ROOT` lets an installed VST3 find `scripts/estimate_from_request.py` even when the DAW cwd is not the checkout.
 
 **Waves** then **FabFilter** are local licensed installs only — never committed, never present in CI. Pedalboard built-ins cover dry-run / smoke.
 

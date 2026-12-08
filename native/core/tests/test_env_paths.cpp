@@ -17,6 +17,7 @@ TEST_CASE("env var names are stable", "[env]")
 {
     REQUIRE(std::string(mpd::kWavesVst3Env) == "WAVES_VST3_PATH");
     REQUIRE(std::string(mpd::kFabFilterVst3Env) == "FABFILTER_VST3_PATH");
+    REQUIRE(std::string(mpd::kRepoRootEnv) == "MPD_REPO_ROOT");
 }
 
 TEST_CASE("resolveVendorVst3 reads Waves path", "[env]")

@@ -7,6 +7,15 @@ namespace
 {
 juce::File findRepoRoot()
 {
+    // Prefer explicit env so an installed VST3 can still find the Python bridge.
+    if (auto fromEnv = mpd::repoRootFromEnv())
+    {
+        juce::File envRoot(fromEnv->string());
+        if (envRoot.getChildFile("pyproject.toml").existsAsFile()
+            && envRoot.getChildFile("scripts").isDirectory())
+            return envRoot;
+    }
+
     auto dir = juce::File::getCurrentWorkingDirectory();
     for (int i = 0; i < 8; ++i)
     {
@@ -128,7 +137,9 @@ void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName
     session_.chain.clear();
     if (presetName == "waves")
     {
-        mpd::PluginNode node;
+        // Placeholder ranges until VST3 param discovery fills the node.
+        // Keeps the results table / bridge usable when .env points at a plugin.
+        auto node = mpd::makePedalboardNode("compressor");
         node.name = "waves_plugin";
         node.source = mpd::PluginSource::Waves;
         if (auto resolved = mpd::resolveVendorVst3("waves"); resolved.ok)
@@ -137,7 +148,7 @@ void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName
     }
     else if (presetName == "fabfilter")
     {
-        mpd::PluginNode node;
+        auto node = mpd::makePedalboardNode("peak_eq");
         node.name = "fabfilter_plugin";
         node.source = mpd::PluginSource::FabFilter;
         if (auto resolved = mpd::resolveVendorVst3("fabfilter"); resolved.ok)
@@ -158,10 +169,39 @@ void MixingPluginDecoderProcessor::setOptimizer(const juce::String& optimizer)
     requestMeta_.optimizer = optimizer.toStdString();
 }
 
+void MixingPluginDecoderProcessor::setEmbedding(const juce::String& embedding)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    requestMeta_.embedding = embedding.toStdString();
+}
+
 void MixingPluginDecoderProcessor::setBudget(int budget)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     requestMeta_.budget = juce::jlimit(8, 4096, budget);
+}
+
+juce::String MixingPluginDecoderProcessor::exportLastResultJson() const
+{
+    // Mirror scripts/estimate_from_request.py payload fields used by the bridge.
+    auto result = getLastResult();
+    juce::DynamicObject::Ptr root = new juce::DynamicObject();
+    root->setProperty("ok", result.ok);
+    root->setProperty("error", juce::String(result.error));
+    root->setProperty("best_loss", result.bestLoss);
+    juce::Array<juce::var> rows;
+    for (const auto& row : result.rows)
+    {
+        juce::DynamicObject::Ptr obj = new juce::DynamicObject();
+        obj->setProperty("parameter", juce::String(row.parameterKey));
+        obj->setProperty("true_norm", row.trueNorm);
+        obj->setProperty("estimated_norm", row.estimatedNorm);
+        obj->setProperty("abs_error", row.absError);
+        obj->setProperty("non_identifiable", row.nonIdentifiable);
+        rows.add(juce::var(obj.get()));
+    }
+    root->setProperty("rows", juce::var(rows));
+    return juce::JSON::toString(juce::var(root.get()), true);
 }
 
 void MixingPluginDecoderProcessor::applyResultToSession(const mpd::EstimationResult& result)

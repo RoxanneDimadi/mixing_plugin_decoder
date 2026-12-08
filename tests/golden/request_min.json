@@ -1,0 +1,20 @@
+{
+  "optimizer": "random",
+  "budget": 4,
+  "embedding": "mel_stats",
+  "session": {
+    "song_id": "golden",
+    "sample_rate": 44100,
+    "dry_wav": "",
+    "target_wav": "",
+    "chain": [
+      {
+        "name": "gain",
+        "source": "pedalboard",
+        "parameters": [
+          {"id": "gain_db", "min": -24.0, "max": 24.0, "value": 0.0}
+        ]
+      }
+    ]
+  }
+}

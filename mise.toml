@@ -80,6 +80,22 @@ run = "uv run python scripts/download_assets.py --smoke"
 description = "Download optional LAION-CLAP checkpoint (~2.35 GiB)"
 run = "uv run python scripts/download_assets.py --with-clap"
 
+[tasks.ensure-regressor]
+description = "Train/save local pedalboard parameter regressor into checkpoints/"
+run = "uv run python scripts/download_assets.py --ensure-regressor"
+
+[tasks.accuracy-check]
+description = "Held-out synthetic accuracy gate (warm-started CMA-ES vs random)"
+run = "uv run python scripts/accuracy_check.py --force-train"
+
+[tasks.repro-check]
+description = "Deterministic render/param digest smoke"
+run = "uv run python scripts/check_reproducibility.py"
+
+[tasks.run-optim]
+description = "ST-ITO-style dry/target optimization CLI (pass EXTRA args)"
+run = "uv run python scripts/run_optim.py"
+
 [tasks.e2e-smoke]
 description = "Sync deps, unit tests, synthetic estimation + bridge dry-run (pedalboard)"
 run = """

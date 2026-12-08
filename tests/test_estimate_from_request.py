@@ -133,6 +133,79 @@ def test_estimate_from_request_vendor_source_falls_back(tmp_path: Path) -> None:
     ).lower()
 
 
+def test_estimate_from_request_regressor_optimizer(tmp_path: Path) -> None:
+    ckpt = ROOT / "checkpoints" / "regressor.pt"
+    if not ckpt.exists():
+        subprocess.run(
+            [
+                sys.executable,
+                str(ROOT / "scripts" / "download_assets.py"),
+                "--ensure-regressor",
+            ],
+            cwd=str(ROOT),
+            check=True,
+        )
+    dry = tmp_path / "dry.wav"
+    target = tmp_path / "target.wav"
+    _write_silent_wav(dry)
+    _write_silent_wav(target)
+    payload = _run_bridge(
+        tmp_path,
+        {
+            "optimizer": "regressor",
+            "embedding": "mel_stats",
+            "session": {
+                "song_id": "regressor",
+                "sample_rate": 44100,
+                "dry_wav": str(dry),
+                "target_wav": str(target),
+                "chain": [
+                    {
+                        "name": "compressor",
+                        "source": "pedalboard",
+                        "parameters": [
+                            {
+                                "id": "threshold_db",
+                                "min": -40.0,
+                                "max": 0.0,
+                                "value": -18.0,
+                            },
+                            {"id": "ratio", "min": 1.0, "max": 20.0, "value": 4.0},
+                            {
+                                "id": "attack_ms",
+                                "min": 0.1,
+                                "max": 100.0,
+                                "value": 10.0,
+                            },
+                            {
+                                "id": "release_ms",
+                                "min": 10.0,
+                                "max": 500.0,
+                                "value": 100.0,
+                            },
+                        ],
+                    },
+                    {
+                        "name": "reverb",
+                        "source": "pedalboard",
+                        "parameters": [
+                            {"id": "room_size", "min": 0.0, "max": 1.0, "value": 0.4},
+                            {"id": "damping", "min": 0.0, "max": 1.0, "value": 0.5},
+                            {"id": "wet_level", "min": 0.0, "max": 1.0, "value": 0.3},
+                            {"id": "dry_level", "min": 0.0, "max": 1.0, "value": 0.7},
+                            {"id": "width", "min": 0.0, "max": 1.0, "value": 1.0},
+                            {"id": "freeze_mode", "min": 0.0, "max": 1.0, "value": 0.0},
+                        ],
+                    },
+                ],
+            },
+        },
+    )
+    assert payload["ok"] is True
+    assert "regressor" in payload.get("notes", "").lower()
+    assert len(payload["rows"]) == 10
+
+
 def test_estimate_from_request_windows_unicode_path_in_json(tmp_path: Path) -> None:
     nested = tmp_path / "Users" / "José" / "音楽"
     nested.mkdir(parents=True)
