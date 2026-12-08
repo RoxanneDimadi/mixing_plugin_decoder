@@ -7,7 +7,7 @@ class MixingPluginDecoderEditor final : public juce::AudioProcessorEditor,
 {
 public:
     explicit MixingPluginDecoderEditor(MixingPluginDecoderProcessor&);
-    ~MixingPluginDecoderEditor() override = default;
+    ~MixingPluginDecoderEditor() override;
 
     void paint(juce::Graphics&) override;
     void resized() override;
@@ -17,6 +17,7 @@ private:
     void refreshResultsTable();
     void chooseWav(bool dry);
     void setBusy(bool busy);
+    void applyControlColours();
 
     MixingPluginDecoderProcessor& processor_;
 
@@ -24,8 +25,11 @@ private:
     juce::Label versionLabel_;
     juce::TextButton loadDryButton_ { "Load dry WAV" };
     juce::TextButton loadTargetButton_ { "Load target WAV" };
+    juce::Label chainLabel_;
     juce::ComboBox chainBox_;
+    juce::Label optimizerLabel_;
     juce::ComboBox optimizerBox_;
+    juce::Label budgetLabel_;
     juce::Slider budgetSlider_;
     juce::TextButton estimateButton_ { "Estimate settings" };
     juce::TextButton simulateButton_ { "Simulate (offline)" };
