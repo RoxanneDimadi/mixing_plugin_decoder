@@ -41,7 +41,7 @@ void LookAndFeel_MPD::drawButtonBackground(juce::Graphics& g,
 {
     auto bounds = button.getLocalBounds().toFloat().reduced(0.5f);
     const float radius = 6.0f;
-    const bool primary = button.getProperties()["mpdPrimary"] == true;
+    const bool primary = static_cast<bool>(button.getProperties()["mpdPrimary"]);
     const bool enabled = button.isEnabled();
 
     juce::Colour fill = primary ? palette_.accent : backgroundColour;
@@ -64,7 +64,7 @@ void LookAndFeel_MPD::drawButtonText(juce::Graphics& g,
                                      bool /*shouldDrawButtonAsHighlighted*/,
                                      bool /*shouldDrawButtonAsDown*/)
 {
-    const bool primary = button.getProperties()["mpdPrimary"] == true;
+    const bool primary = static_cast<bool>(button.getProperties()["mpdPrimary"]);
     auto font = getTextButtonFont(button, button.getHeight());
     g.setFont(font);
     g.setColour(primary && button.isEnabled() ? juce::Colour(0xff0e1218) : palette_.text.withMultipliedAlpha(button.isEnabled() ? 1.0f : 0.5f));
@@ -200,11 +200,11 @@ void LookAndFeel_MPD::drawTextEditorOutline(juce::Graphics& g, int width, int he
 
 juce::Font LookAndFeel_MPD::getLabelFont(juce::Label& label)
 {
-    if (label.getProperties()["mpdSection"] == true)
+    if (static_cast<bool>(label.getProperties()["mpdSection"]))
         return juce::FontOptions(12.0f, juce::Font::bold);
-    if (label.getProperties()["mpdTitle"] == true)
+    if (static_cast<bool>(label.getProperties()["mpdTitle"]))
         return juce::FontOptions(22.0f, juce::Font::bold);
-    if (label.getProperties()["mpdSubtitle"] == true)
+    if (static_cast<bool>(label.getProperties()["mpdSubtitle"]))
         return juce::FontOptions(12.5f);
     return juce::FontOptions(13.5f);
 }
