@@ -23,14 +23,16 @@ Third-party plugins for the product path prefer **Waves**, then **FabFilter**, l
 uv sync --all-extras
 uv run ruff check .
 uv run pytest
-mise run quick   # or: uv run python scripts/quick_test.py
-mise run native-test   # Catch2 suite under native/core (no JUCE)
+mise run quick        # synthetic ITO with pedalboard
+mise run e2e-smoke    # sync + tests + estimation + UI bridge dry-run
+mise run download-inventory   # print checkpoint/dataset sizes (no download)
+mise run native-test  # Catch2 suite under native/core (no JUCE)
 # Plugin (needs network once for JUCE 8.0.6 FetchContent):
 #   cmake -S native/plugin -B native/plugin/build -DMPD_FETCH_JUCE=ON
 #   cmake --build native/plugin/build --config Release
 ```
 
-Full reproduction (MUSDB18-HQ, AFx-Rep / CLAP checkpoints, VST3 install) is in [docs/SETUP.md](docs/SETUP.md). Windows binary install is in [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md).
+Smoke stays under ~4 GB of optional checkpoints (or 0 with mel-stats fallback). Full MUSDB18-HQ (~22.7 GB) is optional — see [docs/DATA_DOWNLOADS.md](docs/DATA_DOWNLOADS.md). Setup: [docs/SETUP.md](docs/SETUP.md). Windows binaries: [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md).
 
 ## Local `.env` (never commit)
 

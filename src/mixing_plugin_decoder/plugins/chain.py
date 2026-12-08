@@ -91,14 +91,34 @@ class PluginChain:
         z = rng.random(self.vector_size())
         return self.denormalize(z)
 
-    def build_board(self, params: dict[str, float] | None = None) -> Pedalboard:
+    def build_board(
+        self,
+        params: dict[str, float] | None = None,
+        *,
+        allow_vst3: bool = False,
+    ) -> Pedalboard:
         board = Pedalboard()
         for i, plugin in enumerate(self.plugins):
-            if plugin.source != "pedalboard":
-                raise NotImplementedError(
-                    "VST3 chain rendering requires a loaded plugin instance; "
-                    "use scripts with WAVES_VST3_PATH / FABFILTER_VST3_PATH."
-                )
+            source = plugin.source.lower().strip()
+            if source != "pedalboard":
+                if not allow_vst3:
+                    raise NotImplementedError(
+                        f"Plugin {plugin.name!r} source={plugin.source!r} needs a "
+                        "local VST3. For dry-run / CI use source=pedalboard, or set "
+                        "WAVES_VST3_PATH / FABFILTER_VST3_PATH and allow_vst3=True."
+                    )
+                from mixing_plugin_decoder.plugins.vst3 import load_vst3_plugin
+
+                vendor = "waves" if source.startswith("wave") else "fabfilter"
+                effect = load_vst3_plugin(vendor=vendor)
+                # Best-effort: set numeric params by name when the host exposes them.
+                if params:
+                    for key in plugin.resolved_ranges():
+                        full = f"{i}:{plugin.name}:{key}"
+                        if full in params and hasattr(effect, key):
+                            setattr(effect, key, params[full])
+                board.append(effect)
+                continue
             kwargs: dict[str, Any] = {}
             for key in plugin.resolved_ranges():
                 full = f"{i}:{plugin.name}:{key}"
@@ -114,8 +134,10 @@ class PluginChain:
         audio: NDArray[np.floating],
         sample_rate: int,
         params: dict[str, float] | None = None,
+        *,
+        allow_vst3: bool = False,
     ) -> NDArray[np.float32]:
-        board = self.build_board(params)
+        board = self.build_board(params, allow_vst3=allow_vst3)
         mono_or_stereo = np.asarray(audio, dtype=np.float32)
         processed = board(mono_or_stereo, sample_rate)
         return np.asarray(processed, dtype=np.float32)
