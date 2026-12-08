@@ -76,7 +76,7 @@ See `docs/RESULTS.md` for the latest gate numbers. Product path = **CMA-ES + reg
 
 ## Limitations
 
-- AFx-Rep Lightning architecture is not vendored; with `afx_rep.pt` present the code still uses the FX-cue mel fallback unless a torchscript/`embedder` payload is supplied.
+- AFx-Rep loads the Hugging Face Lightning encoder weights into a vendored Cnn14 (`embeddings/afx_cnn14.py`). Requires `checkpoints/afx_rep.pt` plus `checkpoints/config.yaml` (both from `download_assets.py --smoke`). Without them, FX-cue mel-stats is used.
 - A local `regressor.pt` (compressor+reverb pedalboard) can be trained via `mise run ensure-regressor` for fast direct estimates.
 - Empty chains can auto-propose likely pedalboard effects (`--propose-effects` / empty session chain).
 - VST3 loading is host/OS dependent and unavailable in typical CI.

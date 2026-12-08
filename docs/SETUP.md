@@ -112,7 +112,12 @@ data/musdb18hq/
 uv run python -c "from pathlib import Path; p=Path('data/musdb18hq/train'); print('train songs', len(list(p.glob('*'))))"
 ```
 
-Keep `data/` gitignored. Set `MPD_DATA_ROOT` in `.env` if you store data elsewhere.
+Keep `data/` gitignored. Set `MPD_DATA_ROOT` in `.env` if you store data elsewhere (for example the course tree with `raw/musdb18hq` + `processed/aalto`). Then:
+
+```bash
+uv run python scripts/render_data.py --from-musdb --limit-songs 4
+uv run python scripts/render_data.py --from-aalto --limit 32
+```
 
 ---
 

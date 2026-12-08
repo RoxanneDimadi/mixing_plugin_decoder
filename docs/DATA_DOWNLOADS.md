@@ -78,6 +78,25 @@ uv run python scripts/download_assets.py --with-musdb
 # Then unzip into data/musdb18hq/{train,test}/...
 ```
 
+### Already have MUSDB / Aalto locally?
+
+Point `.env` at the course (or any) data root that contains `raw/musdb18hq` and/or `processed/aalto`:
+
+```bash
+MPD_DATA_ROOT=C:\path\to\...\data
+```
+
+Then render:
+
+```bash
+# Pedalboard FX on MUSDB mixtures (smoke: --limit-songs 4)
+uv run python scripts/render_data.py --from-musdb --limit-songs 4 --write-audio
+
+# Aalto dry→wet tape pairs (targets are real tape captures; no synthetic FX)
+uv run python scripts/render_data.py --from-aalto --limit 32
+```
+
+`--smoke` also pulls `checkpoints/config.yaml` next to `afx_rep.pt` so the vendored Cnn14 can load AFx-Rep weights for a real forward pass.
 Prefer synthetic clips (`mise run e2e-smoke` / `mise run quick`) until you need full-song experiments. Full MUSDB is **not** required for the product dry-run path.
 
 ## Optional ST-ITO companions

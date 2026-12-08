@@ -55,6 +55,6 @@ See [DATA_DOWNLOADS.md](DATA_DOWNLOADS.md): MUSDB18-HQ, AFx-Rep (+ optional CLAP
 | Reproducibility checker | `scripts/check_reproducibility.py` | VoxEffects |
 | Accuracy vs baseline gate | `scripts/accuracy_check.py` | ML baseline gates |
 | Fixed protocols | `protocols/*.csv` | VoxEffects `protocols/` |
-| AFx-Rep real forward | download OK; Lightning module not vendored | st-ito `load_param_model` |
+| AFx-Rep real forward | vendored Cnn14 + `afx_rep.pt` / `config.yaml` | st-ito `load_param_model` |
 | Full MUSDB RQ tables | placeholders | DeepAFx-ST / ST-ITO eval |
 | Listening audio renders | protocol only | MUSHRA packs |

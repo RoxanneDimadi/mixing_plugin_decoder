@@ -204,19 +204,44 @@ def _download(asset: Asset, dest: Path, force: bool) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and not force:
         print(f"skip (exists): {dest}")
+    else:
+        tmp = dest.with_suffix(dest.suffix + ".partial")
+        print(f"downloading {asset.label}")
+        print(f"  url:  {asset.url}")
+        print(f"  dest: {dest}")
+        print(f"  size: {_fmt_bytes(asset.size_bytes)}")
+        try:
+            with urllib.request.urlopen(asset.url, timeout=120) as resp, tmp.open(
+                "wb"
+            ) as out:
+                shutil.copyfileobj(resp, out, length=1024 * 1024)
+        except urllib.error.HTTPError as exc:
+            if tmp.exists():
+                tmp.unlink()
+            raise SystemExit(f"download failed for {asset.key}: HTTP {exc.code}") from exc
+        except Exception:
+            if tmp.exists():
+                tmp.unlink()
+            raise
+        tmp.replace(dest)
+        print(f"  wrote {dest} ({_fmt_bytes(dest.stat().st_size)})")
+
+    # AFx-Rep needs the Lightning config beside the weights for Cnn14 hyperparameters.
+    if asset.key == "afx_rep":
+        _download_afx_config(dest.parent, force=force)
+
+
+def _download_afx_config(ckpt_dir: Path, force: bool) -> None:
+    url = "https://huggingface.co/csteinmetz1/afx-rep/resolve/main/config.yaml"
+    dest = ckpt_dir / "config.yaml"
+    if dest.exists() and not force:
+        print(f"skip (exists): {dest}")
         return
-    tmp = dest.with_suffix(dest.suffix + ".partial")
-    print(f"downloading {asset.label}")
-    print(f"  url:  {asset.url}")
-    print(f"  dest: {dest}")
-    print(f"  size: {_fmt_bytes(asset.size_bytes)}")
+    tmp = dest.with_suffix(".yaml.partial")
+    print(f"downloading AFx-Rep config.yaml -> {dest}")
     try:
-        with urllib.request.urlopen(asset.url, timeout=120) as resp, tmp.open("wb") as out:
-            shutil.copyfileobj(resp, out, length=1024 * 1024)
-    except urllib.error.HTTPError as exc:
-        if tmp.exists():
-            tmp.unlink()
-        raise SystemExit(f"download failed for {asset.key}: HTTP {exc.code}") from exc
+        with urllib.request.urlopen(url, timeout=60) as resp, tmp.open("wb") as out:
+            shutil.copyfileobj(resp, out)
     except Exception:
         if tmp.exists():
             tmp.unlink()
