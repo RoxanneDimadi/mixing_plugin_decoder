@@ -1,0 +1,83 @@
+# C++ VST3 plugin UI
+
+## Product flow
+
+1. Load the **Mixing Plugin Decoder** VST3 in a DAW (or the JUCE Standalone build).
+2. Choose a **dry** song WAV and a **target** (processed) WAV.
+3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
+4. Run estimation (CMA-ES / Optuna / random via the Python ST-ITO bridge) — queued on a **background ThreadPool job**.
+5. Read **estimated settings next to true/normalized values** in the results panel. Non-identifiable parameters are flagged.
+
+The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does not touch disk or Python. Applying estimated settings into a live FX chain is future work.
+
+## Industry-standard hardening (this tree)
+
+| Concern | Implementation |
+|---------|----------------|
+| Unique IDs | Manufacturer `Mpdr`, plugin code `Mpde`, bundle id `com.mixingplugindecoder.estimator` |
+| Version | CMake `PROJECT_VERSION` (`0.1.0`) → `MPD_PLUGIN_VERSION` + JUCE `VERSION` |
+| Buses | Stereo in/out (mono also accepted if matched) |
+| State save/restore | `getStateInformation` / `setStateInformation` serialize `EstimationRequest` JSON via `mpd::PluginState` |
+| Threading | UI → `queueEstimation` → `juce::ThreadPool`; completion marshalled with `MessageManager::callAsync` |
+| Model vs host | Estimator protocol + normalize/split helpers live in `native/core`; JUCE host is a thin UI shell |
+| Formats | VST3 + Standalone |
+| Vendor plugins | Waves / FabFilter paths from env (`WAVES_VST3_PATH`, `FABFILTER_VST3_PATH`); pedalboard for tests |
+| Windows CI | `.github/workflows/windows-vst.yml` builds Release artifacts + runs Catch2 |
+
+## Layout
+
+| Path | Role |
+|------|------|
+| `native/core/` | Header-only C++17 library + Catch2 suite (no JUCE) |
+| `native/plugin/` | JUCE 8.0.6 VST3 + Standalone editor/processor |
+| `scripts/estimate_from_request.py` | JSON bridge from the UI into the Python estimator |
+
+## Build C++ tests (no JUCE)
+
+```bash
+cmake -S native/core -B native/core/build -DMPD_CORE_BUILD_TESTS=ON
+cmake --build native/core/build
+ctest --test-dir native/core/build --output-on-failure
+```
+
+Or: `mise run native-test`
+
+## Build VST3 + Standalone
+
+```bash
+cmake -S native/plugin -B native/plugin/build -DMPD_FETCH_JUCE=ON -DMPD_BUILD_VST3=ON
+cmake --build native/plugin/build --config Release
+```
+
+Artifacts land under `native/plugin/build/MixingPluginDecoder_artefacts/`.
+
+Windows install / CI download steps: [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).
+
+### Install locations (copy `.vst3` manually)
+
+- **Windows:** `C:\Program Files\Common Files\VST3\`
+- **macOS:** `~/Library/Audio/Plug-Ins/VST3/` or `/Library/Audio/Plug-Ins/VST3/`
+- **Linux:** `~/.vst3/`
+
+Set `WAVES_VST3_PATH` / `FABFILTER_VST3_PATH` in `.env` before selecting those presets.
+
+## Offline UI demo
+
+Use **Simulate (offline)** in the editor to exercise the results table without spawning Python.
+
+## Research notes (VST ↔ song parameter recovery)
+
+Method follows **ST-ITO** (Steinmetz et al., 2024):
+
+- User provides the effect chain (VST3 or pedalboard).
+- Search plugin parameters (CMA-ES / TPE) to minimize embedding distance between re-rendered dry audio and the target.
+- AFx-Rep is the preferred embedding once checkpoints are downloaded; mel-stats/CLAP are baselines.
+- Pedalboard loads VST3 via vendor path for non-differentiable plugins.
+- Parameters with no audible effect are marked non-identifiable and excluded from failure tallies.
+- Train/test splits are **song-based** in the research pipeline (never plain random row splits).
+
+References:
+
+- Paper: https://arxiv.org/abs/2410.21233
+- Code/models: https://github.com/csteinmetz1/st-ito
+- Project downloads: [DATA_DOWNLOADS.md](DATA_DOWNLOADS.md)

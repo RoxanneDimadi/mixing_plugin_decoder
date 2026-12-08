@@ -1,0 +1,38 @@
+#pragma once
+
+#include "PluginProcessor.h"
+
+class MixingPluginDecoderEditor final : public juce::AudioProcessorEditor,
+                                        private juce::Button::Listener
+{
+public:
+    explicit MixingPluginDecoderEditor(MixingPluginDecoderProcessor&);
+    ~MixingPluginDecoderEditor() override = default;
+
+    void paint(juce::Graphics&) override;
+    void resized() override;
+
+private:
+    void buttonClicked(juce::Button* button) override;
+    void refreshResultsTable();
+    void chooseWav(bool dry);
+    void setBusy(bool busy);
+
+    MixingPluginDecoderProcessor& processor_;
+
+    juce::Label title_;
+    juce::Label versionLabel_;
+    juce::TextButton loadDryButton_ { "Load dry WAV" };
+    juce::TextButton loadTargetButton_ { "Load target WAV" };
+    juce::ComboBox chainBox_;
+    juce::ComboBox optimizerBox_;
+    juce::Slider budgetSlider_;
+    juce::TextButton estimateButton_ { "Estimate settings" };
+    juce::TextButton simulateButton_ { "Simulate (offline)" };
+    juce::Label dryPathLabel_;
+    juce::Label targetPathLabel_;
+    juce::Label statusLabel_;
+    juce::TextEditor results_;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixingPluginDecoderEditor)
+};

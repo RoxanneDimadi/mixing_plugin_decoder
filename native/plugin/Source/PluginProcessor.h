@@ -1,0 +1,69 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "mpd/EstimationBridge.hpp"
+#include "mpd/PedalboardDefaults.hpp"
+#include "mpd/PluginState.hpp"
+#include "mpd/Types.hpp"
+
+#include <atomic>
+#include <functional>
+#include <mutex>
+
+class MixingPluginDecoderProcessor final : public juce::AudioProcessor
+{
+public:
+    MixingPluginDecoderProcessor();
+    ~MixingPluginDecoderProcessor() override;
+
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+    void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "Mixing Plugin Decoder"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
+
+    void getStateInformation(juce::MemoryBlock& destData) override;
+    void setStateInformation(const void* data, int sizeInBytes) override;
+
+    mpd::SongSession getSession() const;
+    void setDryWavPath(const juce::String& path);
+    void setTargetWavPath(const juce::String& path);
+    void setChainPreset(const juce::String& presetName);
+    void setOptimizer(const juce::String& optimizer);
+    void setBudget(int budget);
+
+    /** Queue estimation on a background job. Never call from the audio thread. */
+    bool queueEstimation(bool simulateOnly, std::function<void(mpd::EstimationResult)> onComplete);
+    bool isEstimating() const { return estimating_.load(); }
+    mpd::EstimationResult getLastResult() const;
+    juce::String getPluginVersion() const;
+
+private:
+    mpd::EstimationResult runEstimationLocked(bool simulateOnly);
+    void applyResultToSession(const mpd::EstimationResult& result);
+
+    mutable std::mutex mutex_;
+    mpd::SongSession session_;
+    mpd::EstimationRequest requestMeta_;
+    mpd::EstimationResult lastResult_;
+    juce::File repoRoot_;
+    juce::ThreadPool jobPool_ { 1 };
+    std::atomic<bool> estimating_ { false };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(MixingPluginDecoderProcessor)
+};
