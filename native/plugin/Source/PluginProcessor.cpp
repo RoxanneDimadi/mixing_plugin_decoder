@@ -3,6 +3,8 @@
 
 #include "mpd/EnvPaths.hpp"
 
+#include <cmath>
+
 namespace
 {
 juce::File findRepoRoot()
@@ -26,18 +28,73 @@ juce::File findRepoRoot()
     }
     return juce::File::getCurrentWorkingDirectory();
 }
+
+juce::String chainIdToPreset(int choiceIndex)
+{
+    switch (choiceIndex)
+    {
+        case 1: return "waves";
+        case 2: return "fabfilter";
+        default: return "pedalboard";
+    }
+}
+
+juce::String optimizerIdToName(int choiceIndex)
+{
+    switch (choiceIndex)
+    {
+        case 1: return "optuna";
+        case 2: return "random";
+        default: return "cmaes";
+    }
+}
 } // namespace
+
+juce::AudioProcessorValueTreeState::ParameterLayout MixingPluginDecoderProcessor::createParameterLayout()
+{
+    std::vector<std::unique_ptr<juce::RangedAudioParameter>> params;
+
+    params.push_back(std::make_unique<juce::AudioParameterBool>(
+        juce::ParameterID { paramBypass, 1 },
+        "Bypass",
+        false));
+
+    params.push_back(std::make_unique<juce::AudioParameterFloat>(
+        juce::ParameterID { paramBudget, 1 },
+        "Budget",
+        juce::NormalisableRange<float>(8.0f, 4096.0f, 1.0f),
+        64.0f));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { paramOptimizer, 1 },
+        "Optimizer",
+        juce::StringArray { "cmaes", "optuna", "random" },
+        0));
+
+    params.push_back(std::make_unique<juce::AudioParameterChoice>(
+        juce::ParameterID { paramChain, 1 },
+        "Chain",
+        juce::StringArray { "pedalboard", "waves", "fabfilter" },
+        0));
+
+    return { params.begin(), params.end() };
+}
 
 MixingPluginDecoderProcessor::MixingPluginDecoderProcessor()
     : AudioProcessor(BusesProperties()
                          .withInput("Input", juce::AudioChannelSet::stereo(), true)
                          .withOutput("Output", juce::AudioChannelSet::stereo(), true))
+    , apvts_(*this, nullptr, "MPDPARAMS", createParameterLayout())
 {
+    bypassAtomic_ = apvts_.getRawParameterValue(paramBypass);
+    budgetAtomic_ = apvts_.getRawParameterValue(paramBudget);
+
     session_ = mpd::makeDemoSession();
     requestMeta_.optimizer = "cmaes";
     requestMeta_.budget = 64;
     requestMeta_.embedding = "mel_stats";
     repoRoot_ = findRepoRoot();
+    applyChainPresetLocked("pedalboard");
 }
 
 MixingPluginDecoderProcessor::~MixingPluginDecoderProcessor()
@@ -60,6 +117,20 @@ bool MixingPluginDecoderProcessor::isBusesLayoutSupported(const BusesLayout& lay
     return mainOut == juce::AudioChannelSet::mono() || mainOut == juce::AudioChannelSet::stereo();
 }
 
+void MixingPluginDecoderProcessor::scrubNonFinite(juce::AudioBuffer<float>& buffer, int numSamples) const noexcept
+{
+    const auto numChannels = buffer.getNumChannels();
+    for (int ch = 0; ch < numChannels; ++ch)
+    {
+        auto* data = buffer.getWritePointer(ch);
+        for (int i = 0; i < numSamples; ++i)
+        {
+            if (!std::isfinite(data[i]))
+                data[i] = 0.0f;
+        }
+    }
+}
+
 void MixingPluginDecoderProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     // Realtime-safe pass-through: no file I/O, no Python, no locks, no allocs.
@@ -73,6 +144,16 @@ void MixingPluginDecoderProcessor::processBlock(juce::AudioBuffer<float>& buffer
 
     for (auto i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
         buffer.clear(i, 0, numSamples);
+
+    // Host bypass flag (APVTS atomic). Analyzer is already pass-through; when wet DSP
+    // lands, bypass will skip processing. Always read the atomic on the audio thread.
+    const bool bypassed = bypassAtomic_ != nullptr && bypassAtomic_->load(std::memory_order_relaxed) >= 0.5f;
+
+    // Sanitize NaN/Inf so bad samples never escape processBlock (wet or dry path).
+    scrubNonFinite(buffer, numSamples);
+
+    juce::ignoreUnused(bypassed);
+    juce::ignoreUnused(budgetAtomic_); // host-automatable; estimation reads APVTS off-audio
 }
 
 juce::AudioProcessorEditor* MixingPluginDecoderProcessor::createEditor()
@@ -80,34 +161,148 @@ juce::AudioProcessorEditor* MixingPluginDecoderProcessor::createEditor()
     return new MixingPluginDecoderEditor(*this);
 }
 
+juce::AudioProcessorParameter* MixingPluginDecoderProcessor::getBypassParameter() const
+{
+    return apvts_.getParameter(paramBypass);
+}
+
 void MixingPluginDecoderProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
+    syncHostParamsFromApvts();
+
+    auto state = apvts_.copyState();
     mpd::EstimationRequest req;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         req = requestMeta_;
         req.session = session_;
     }
-    const auto json = mpd::serializePluginState(req);
-    destData.replaceAll(json.data(), static_cast<size_t>(json.size()));
+    state.setProperty("pluginStateJson", juce::String(mpd::serializePluginState(req)), nullptr);
+
+    if (auto xml = state.createXml())
+        copyXmlToBinary(*xml, destData);
 }
 
 void MixingPluginDecoderProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
+    if (data == nullptr || sizeInBytes <= 0)
+        return;
+
+    if (auto xml = getXmlFromBinary(data, sizeInBytes))
+    {
+        if (xml->hasTagName(apvts_.state.getType()))
+        {
+            auto tree = juce::ValueTree::fromXml(*xml);
+            const auto jsonProp = tree.getProperty("pluginStateJson").toString();
+            tree.removeProperty("pluginStateJson", nullptr);
+            apvts_.replaceState(tree);
+
+            if (jsonProp.isNotEmpty())
+            {
+                try
+                {
+                    auto req = mpd::deserializePluginState(jsonProp.toStdString());
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    requestMeta_.optimizer = req.optimizer;
+                    requestMeta_.budget = req.budget;
+                    requestMeta_.embedding = req.embedding;
+                    session_ = std::move(req.session);
+                    mpd::annotateNonIdentifiable(session_);
+                    if (!session_.chain.empty())
+                    {
+                        const auto src = session_.chain.front().source;
+                        if (src == mpd::PluginSource::Waves)
+                            appliedChainPreset_ = "waves";
+                        else if (src == mpd::PluginSource::FabFilter)
+                            appliedChainPreset_ = "fabfilter";
+                        else
+                            appliedChainPreset_ = "pedalboard";
+                    }
+                }
+                catch (...)
+                {
+                    // Keep APVTS restore; ignore malformed session JSON.
+                }
+            }
+
+            syncHostParamsFromApvts();
+            return;
+        }
+    }
+
+    // Legacy: raw EstimationRequest JSON blob (pre-APVTS hosts).
     try
     {
         auto req = mpd::deserializePluginState(data, sizeInBytes);
-        std::lock_guard<std::mutex> lock(mutex_);
-        requestMeta_.optimizer = req.optimizer;
-        requestMeta_.budget = req.budget;
-        requestMeta_.embedding = req.embedding;
-        session_ = std::move(req.session);
-        mpd::annotateNonIdentifiable(session_);
+        juce::String chainPreset = "pedalboard";
+        if (!req.session.chain.empty())
+        {
+            const auto& first = req.session.chain.front();
+            if (first.source == mpd::PluginSource::Waves)
+                chainPreset = "waves";
+            else if (first.source == mpd::PluginSource::FabFilter)
+                chainPreset = "fabfilter";
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            requestMeta_.optimizer = req.optimizer;
+            requestMeta_.budget = req.budget;
+            requestMeta_.embedding = req.embedding;
+            session_ = std::move(req.session);
+            mpd::annotateNonIdentifiable(session_);
+            appliedChainPreset_ = chainPreset.toStdString();
+        }
+
+        // Push host params into APVTS without rebuilding the restored chain.
+        if (auto* p = apvts_.getParameter(paramBudget))
+            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(juce::jlimit(8, 4096, req.budget))));
+
+        if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts_.getParameter(paramOptimizer)))
+        {
+            int index = 0;
+            if (req.optimizer == "optuna")
+                index = 1;
+            else if (req.optimizer == "random")
+                index = 2;
+            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(index)));
+        }
+
+        if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts_.getParameter(paramChain)))
+        {
+            int index = 0;
+            if (chainPreset == "waves")
+                index = 1;
+            else if (chainPreset == "fabfilter")
+                index = 2;
+            p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(index)));
+        }
     }
     catch (...)
     {
         // Ignore malformed host state rather than crashing the DAW.
     }
+}
+
+void MixingPluginDecoderProcessor::syncHostParamsFromApvts()
+{
+    const int budget = budgetAtomic_ != nullptr
+                           ? static_cast<int>(budgetAtomic_->load(std::memory_order_relaxed))
+                           : 64;
+    const auto* optParam = dynamic_cast<juce::AudioParameterChoice*>(apvts_.getParameter(paramOptimizer));
+    const auto* chainParam = dynamic_cast<juce::AudioParameterChoice*>(apvts_.getParameter(paramChain));
+
+    const juce::String optimizer = optParam != nullptr
+                                       ? optimizerIdToName(optParam->getIndex())
+                                       : juce::String("cmaes");
+    const juce::String chain = chainParam != nullptr
+                                   ? chainIdToPreset(chainParam->getIndex())
+                                   : juce::String("pedalboard");
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    requestMeta_.budget = juce::jlimit(8, 4096, budget);
+    requestMeta_.optimizer = optimizer.toStdString();
+    applyChainPresetLocked(chain);
 }
 
 mpd::SongSession MixingPluginDecoderProcessor::getSession() const
@@ -128,9 +323,13 @@ void MixingPluginDecoderProcessor::setTargetWavPath(const juce::String& path)
     session_.targetWavPath = path.toStdString();
 }
 
-void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName)
+void MixingPluginDecoderProcessor::applyChainPresetLocked(const juce::String& presetName)
 {
-    std::lock_guard<std::mutex> lock(mutex_);
+    const auto preset = presetName.toStdString();
+    if (preset == appliedChainPreset_ && !session_.chain.empty())
+        return;
+
+    appliedChainPreset_ = preset;
     session_.chain.clear();
     if (presetName == "waves")
     {
@@ -152,22 +351,53 @@ void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName
     }
     else
     {
+        appliedChainPreset_ = "pedalboard";
         session_.chain.push_back(mpd::makePedalboardNode("compressor"));
         session_.chain.push_back(mpd::makePedalboardNode("reverb"));
     }
     mpd::annotateNonIdentifiable(session_);
 }
 
+void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName)
+{
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts_.getParameter(paramChain)))
+    {
+        int index = 0;
+        if (presetName == "waves")
+            index = 1;
+        else if (presetName == "fabfilter")
+            index = 2;
+        p->setValueNotifyingHost(p->getNormalisableRange().convertTo0to1(static_cast<float>(index)));
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    applyChainPresetLocked(presetName);
+}
+
 void MixingPluginDecoderProcessor::setOptimizer(const juce::String& optimizer)
 {
+    if (auto* p = dynamic_cast<juce::AudioParameterChoice*>(apvts_.getParameter(paramOptimizer)))
+    {
+        int index = 0;
+        if (optimizer == "optuna")
+            index = 1;
+        else if (optimizer == "random")
+            index = 2;
+        p->setValueNotifyingHost(p->getNormalisableRange().convertTo0to1(static_cast<float>(index)));
+    }
+
     std::lock_guard<std::mutex> lock(mutex_);
     requestMeta_.optimizer = optimizer.toStdString();
 }
 
 void MixingPluginDecoderProcessor::setBudget(int budget)
 {
+    const int clamped = juce::jlimit(8, 4096, budget);
+    if (auto* p = apvts_.getParameter(paramBudget))
+        p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(clamped)));
+
     std::lock_guard<std::mutex> lock(mutex_);
-    requestMeta_.budget = juce::jlimit(8, 4096, budget);
+    requestMeta_.budget = clamped;
 }
 
 void MixingPluginDecoderProcessor::applyResultToSession(const mpd::EstimationResult& result)
@@ -228,6 +458,8 @@ bool MixingPluginDecoderProcessor::queueEstimation(bool simulateOnly,
     bool expected = false;
     if (!estimating_.compare_exchange_strong(expected, true))
         return false;
+
+    syncHostParamsFromApvts();
 
     // JUCE 8 has addJob(std::function<JobStatus()>) and addJob(std::function<void()>).
     // MSVC treats a returning lambda as ambiguous (C2668); wrap as void() explicitly.

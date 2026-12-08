@@ -5,12 +5,19 @@ Editor layout preview (mock): [plugin-ui.md](plugin-ui.md).
 ## Product flow
 
 1. Load the **Mixing Plugin Decoder** VST3 in a DAW (or the JUCE Standalone build).
-2. Choose a **dry** song WAV and a **target** (processed) WAV.
+2. Choose a **dry WAV** (unprocessed input song) and a **target WAV** (processed reference mix to match).
 3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
 4. Run estimation (CMA-ES / Optuna / random via the Python ST-ITO bridge) — queued on a **background ThreadPool job**.
 5. Read **estimated settings next to true/normalized values** in the results panel. Non-identifiable parameters are flagged.
 
 The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does not touch disk or Python. Applying estimated settings into a live FX chain is future work.
+
+### Dry vs target WAV
+
+| Term | Meaning |
+|------|---------|
+| **Dry WAV** | Unprocessed input — the song/source before the mixer/plugin chain. |
+| **Target WAV** | Processed reference — the mix you want the chosen chain to match. |
 
 ## Industry-standard hardening (this tree)
 
@@ -19,9 +26,11 @@ The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does 
 | Unique IDs | Manufacturer `Mpdr`, plugin code `Mpde`, bundle id `com.mixingplugindecoder.estimator` |
 | Version | CMake `PROJECT_VERSION` (`0.1.0`) → `MPD_PLUGIN_VERSION` + JUCE `VERSION` |
 | Buses | Stereo in/out (mono also accepted if matched) |
-| State save/restore | `getStateInformation` / `setStateInformation` serialize `EstimationRequest` JSON via `mpd::PluginState` |
+| Host params | `AudioProcessorValueTreeState`: `bypass`, `budget`, `optimizer`, `chain`; UI uses attachments; audio thread reads `getRawParameterValue` atomics only |
+| Bypass | `getBypassParameter()` → APVTS `bypass` (VST3 host bypass); pass-through while bypassed |
+| State save/restore | APVTS ValueTree + `pluginStateJson` (`EstimationRequest` via `mpd::PluginState`); legacy raw-JSON blobs still load |
 | Threading | UI → `queueEstimation` → `juce::ThreadPool`; completion marshalled with `MessageManager::callAsync` |
-| Audio callback | `ScopedNoDenormals`; zero-sample early return; clear unused outs; no locks/IO/Python |
+| Audio callback | `ScopedNoDenormals`; zero-sample early return; clear unused outs; NaN/Inf scrub to 0; no locks/IO/Python |
 | Editor | Constrained resize (`560×420`–`1400×1000`); a11y titles/tooltips; focus order; contrast text; busy status |
 | Model vs host | Estimator protocol + normalize/split helpers live in `native/core`; JUCE host is a thin UI shell |
 | Formats | VST3 + Standalone |
@@ -30,9 +39,8 @@ The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does 
 
 ### Standards intentionally deferred
 
-- Host-automatable `AudioProcessorValueTreeState` params (custom JSON state covers the analyzer UI today).
-- Dedicated bypass parameter / silence flags / NaN scrubbing (true pass-through; add when DSP lands).
-- Custom LookAndFeel redesign (keep structural standards; refresh preview PNG if layout shifts).
+- Custom LookAndFeel / visual redesign (structural standards only; refresh preview PNG when layout shifts).
+- Live wet FX apply / RTTransfer for DSP state (analyzer remains pass-through until that lands).
 
 ## Layout
 
