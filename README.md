@@ -26,11 +26,14 @@ uv run pytest
 mise run quick        # synthetic ITO with pedalboard
 mise run e2e-smoke    # sync + tests + estimation + UI bridge dry-run
 mise run download-inventory   # print checkpoint/dataset sizes (no download)
+mise run ensure-regressor     # train/save checkpoints/regressor.pt
 mise run native-test  # Catch2 suite under native/core (no JUCE)
 # Plugin (needs network once for JUCE 8.0.6 FetchContent):
 #   cmake -S native/plugin -B native/plugin/build -DMPD_FETCH_JUCE=ON
 #   cmake --build native/plugin/build --config Release
 ```
+
+CLI shortcuts (same scripts): `mpd download --ensure-regressor`, `mpd estimate --request-json ...`, `mpd e2e-smoke`.
 
 Smoke stays under ~4 GB of optional checkpoints (or 0 with mel-stats fallback). Full MUSDB18-HQ (~22.7 GB) is optional — see [docs/DATA_DOWNLOADS.md](docs/DATA_DOWNLOADS.md). Setup: [docs/SETUP.md](docs/SETUP.md). Windows binaries: [docs/INSTALL_WINDOWS.md](docs/INSTALL_WINDOWS.md).
 

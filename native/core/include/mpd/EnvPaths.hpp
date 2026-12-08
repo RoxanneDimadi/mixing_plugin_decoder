@@ -11,6 +11,7 @@ inline constexpr const char* kWavesVst3Env = "WAVES_VST3_PATH";
 inline constexpr const char* kFabFilterVst3Env = "FABFILTER_VST3_PATH";
 inline constexpr const char* kDataRootEnv = "MPD_DATA_ROOT";
 inline constexpr const char* kCheckpointRootEnv = "MPD_CHECKPOINT_ROOT";
+inline constexpr const char* kRepoRootEnv = "MPD_REPO_ROOT";
 
 inline std::optional<std::filesystem::path> getenvPath(const char* name)
 {
@@ -55,6 +56,12 @@ inline std::filesystem::path checkpointRoot(const std::filesystem::path& fallbac
     if (auto p = getenvPath(kCheckpointRootEnv))
         return *p;
     return fallback;
+}
+
+/** Absolute path to the checkout that contains scripts/estimate_from_request.py. */
+inline std::optional<std::filesystem::path> repoRootFromEnv()
+{
+    return getenvPath(kRepoRootEnv);
 }
 
 struct Vst3Resolution

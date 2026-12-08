@@ -60,6 +60,7 @@ Windows install / CI download steps: [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).
 - **Linux:** `~/.vst3/`
 
 Set `WAVES_VST3_PATH` / `FABFILTER_VST3_PATH` in `.env` before selecting those presets.
+Set `MPD_REPO_ROOT` to this checkout when the VST3 is installed outside the repo tree.
 
 ## Offline UI demo
 

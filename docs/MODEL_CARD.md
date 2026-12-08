@@ -58,7 +58,9 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 
 ## Limitations
 
-- AFx-Rep / CLAP forward paths are stubbed until checkpoints are installed (mel-stats fallback).
+- AFx-Rep Lightning architecture is not vendored; with `afx_rep.pt` present the code still uses the FX-cue mel fallback unless a torchscript/`embedder` payload is supplied.
+- A local `regressor.pt` (compressor+reverb pedalboard) can be trained via `mise run ensure-regressor` for fast direct estimates.
+- Empty chains can auto-propose likely pedalboard effects (`--propose-effects` / empty session chain).
 - VST3 loading is host/OS dependent and unavailable in typical CI.
 - Short synthetic clips understate parameters that need long tails (reverb/delay).
 

@@ -92,6 +92,19 @@ ASSETS: list[Asset] = [
             "before download. Not part of the smoke path; synthetic clips are enough."
         ),
     ),
+    Asset(
+        key="regressor",
+        label="Pedalboard parameter regressor (local train)",
+        url="local://train_regressor",
+        dest_rel="regressor.pt",
+        size_bytes=2_000_000,  # tiny MLP; trained locally, not fetched remotely
+        group="smoke",
+        notes=(
+            "Direct dry/target→params MLP for the default compressor+reverb pedalboard chain. "
+            "Created with `scripts/train_regressor.py` / `--ensure-regressor` "
+            "(no remote download)."
+        ),
+    ),
 ]
 
 
@@ -114,6 +127,8 @@ def _select_assets(args: argparse.Namespace) -> list[Asset]:
         selected.extend([by_key["beats"], by_key["fxencoder"]])
     if args.with_musdb:
         selected.append(by_key["musdb18hq"])
+    if args.ensure_regressor:
+        selected.append(by_key["regressor"])
     if args.only:
         selected = [by_key[k] for k in args.only]
     # De-dupe preserving order
@@ -124,6 +139,34 @@ def _select_assets(args: argparse.Namespace) -> list[Asset]:
             seen.add(a.key)
             out.append(a)
     return out
+
+
+def _ensure_regressor(dest: Path, force: bool) -> None:
+    """Train the baseline regressor locally when missing (or when --force)."""
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    if dest.exists() and not force:
+        print(f"skip (exists): {dest}")
+        return
+    print(f"training local regressor -> {dest}")
+    code = subprocess_run_train(dest)
+    if code != 0:
+        raise SystemExit(f"regressor training failed with exit code {code}")
+    if not dest.exists():
+        raise SystemExit(f"regressor training did not write {dest}")
+    print(f"  wrote {dest} ({_fmt_bytes(dest.stat().st_size)})")
+
+
+def subprocess_run_train(dest: Path) -> int:
+    import subprocess
+
+    cmd = [
+        sys.executable,
+        str(ROOT / "scripts" / "train_regressor.py"),
+        "--checkpoint",
+        str(dest),
+    ]
+    print("+", " ".join(cmd))
+    return subprocess.run(cmd, cwd=str(ROOT), check=False).returncode
 
 
 def inventory_table(assets: list[Asset] | None = None) -> str:
@@ -155,6 +198,9 @@ def _dest_for(asset: Asset) -> Path:
 
 
 def _download(asset: Asset, dest: Path, force: bool) -> None:
+    if asset.url.startswith("local://"):
+        _ensure_regressor(dest, force=force)
+        return
     dest.parent.mkdir(parents=True, exist_ok=True)
     if dest.exists() and not force:
         print(f"skip (exists): {dest}")
@@ -215,6 +261,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Include full MUSDB18-HQ zip (~22.7 GiB). Opt-in only; not smoke.",
     )
     parser.add_argument(
+        "--ensure-regressor",
+        action="store_true",
+        help="Train/save the local pedalboard parameter regressor (~2 MiB).",
+    )
+    parser.add_argument(
         "--only",
         nargs="+",
         choices=[a.key for a in ASSETS],
@@ -266,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
         if not selected and not args.inventory:
             print(
                 "\nNo download selection. Pass --smoke / --all-smoke-checkpoints / "
-                "--with-clap / --with-musdb / --only, or --inventory."
+                "--with-clap / --with-musdb / --ensure-regressor / --only, or --inventory."
             )
         return 0
 

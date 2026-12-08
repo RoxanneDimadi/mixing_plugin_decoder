@@ -80,6 +80,10 @@ run = "uv run python scripts/download_assets.py --smoke"
 description = "Download optional LAION-CLAP checkpoint (~2.35 GiB)"
 run = "uv run python scripts/download_assets.py --with-clap"
 
+[tasks.ensure-regressor]
+description = "Train/save local pedalboard parameter regressor into checkpoints/"
+run = "uv run python scripts/download_assets.py --ensure-regressor"
+
 [tasks.e2e-smoke]
 description = "Sync deps, unit tests, synthetic estimation + bridge dry-run (pedalboard)"
 run = """
