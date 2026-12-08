@@ -17,4 +17,6 @@ Update `docs/VST_UI.md` when threading, state, or editor conventions change. If 
 
 ## Commits
 
-Short, lowercase one-line subjects preferred.
+- Author as **RoxanneDimadi** only (`roxannedimadi@gmail.com`).
+- Short, lowercase one-line subjects.
+- **No** `Co-authored-by`, `Signed-off-by`, or other AI/tool attribution trailers.
