@@ -32,33 +32,38 @@ jobs:
           path: |
             native/plugin/build/_deps
             native/core/build/_deps
-          key: juce-8.0.6-catch2-3.5.4-vs2022-${{ hashFiles('native/plugin/CMakeLists.txt', 'native/core/CMakeLists.txt') }}
+          # Ninja + whatever MSVC year windows-latest ships (currently VS 2026).
+          key: juce-8.0.6-catch2-3.5.4-ninja-msvc-${{ hashFiles('native/plugin/CMakeLists.txt', 'native/core/CMakeLists.txt') }}
           restore-keys: |
-            juce-8.0.6-catch2-3.5.4-vs2022-
+            juce-8.0.6-catch2-3.5.4-ninja-msvc-
 
+      # Use Ninja so cmake does not hard-require "Visual Studio 17 2022" while
+      # windows-latest may only expose VS 2026 (generator Visual Studio 18).
       - name: Configure native core tests
         run: |
           cmake -S native/core -B native/core/build `
-            -G "Visual Studio 17 2022" -A x64 `
+            -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
             -DMPD_CORE_BUILD_TESTS=ON
 
       - name: Build + run Catch2 core tests
         run: |
-          cmake --build native/core/build --config Release
-          ctest --test-dir native/core/build -C Release --output-on-failure
+          cmake --build native/core/build
+          ctest --test-dir native/core/build --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw "mpd_core_tests failed" }
 
       - name: Configure VST3 + Standalone (JUCE 8.0.6)
         run: |
           cmake -S native/plugin -B native/plugin/build `
-            -G "Visual Studio 17 2022" -A x64 `
+            -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
             -DMPD_FETCH_JUCE=ON `
             -DMPD_BUILD_VST3=ON `
             -DMPD_CORE_BUILD_TESTS=OFF
 
       - name: Build Release VST3 + Standalone
         run: |
-          cmake --build native/plugin/build --config Release
+          cmake --build native/plugin/build
 
       - name: Collect artifacts
         run: |

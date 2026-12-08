@@ -1,12 +1,12 @@
 # Install on Windows (VST3 + Standalone)
 
-Download CI-built binaries from GitHub Actions, or build locally with Visual Studio 2022 + CMake. The plugin estimates mixer/plugin settings from a song WAV plus a selected chain (ST-ITO); audio remains a realtime-safe pass-through while estimation runs on a background thread.
+Download CI-built binaries from GitHub Actions, or build locally with Visual Studio (MSVC) + CMake. The plugin estimates mixer/plugin settings from a song WAV plus a selected chain (ST-ITO); audio remains a realtime-safe pass-through while estimation runs on a background thread.
 
 ## Prerequisites
 
 | Tool | Notes |
 |------|--------|
-| **Visual Studio 2022 Build Tools** | Desktop development with C++ (MSVC) |
+| **Visual Studio 2022+ Build Tools** | Desktop development with C++ (MSVC). CI uses Ninja after `msvc-dev-cmd`. |
 | **CMake** | ≥ 3.22 |
 | **Git** | For clone / SHA labels |
 | **uv + Python 3.12** | Estimator bridge (`scripts/estimate_from_request.py`) |
@@ -38,19 +38,24 @@ Triggers: pull requests, pushes to `main`, `workflow_dispatch`, and version tags
 
 Tag builds (`v*`) also attach the Standalone `.exe`, `.vst3.zip`, and `version.txt` to the GitHub Release when the remote supports releases.
 
-> **Note:** On an Origin-only remote without GitHub Actions runners, this workflow will not execute until the history is mirrored to GitHub (intended: `https://github.com/RoxanneDimadi/mixing_plugin_decoder`).
-
 ## B) Build locally
 
 ### PowerShell
 
+Pick a generator that matches your install (`Visual Studio 17 2022`, `Visual Studio 18 2026`, or `Ninja` from an “x64 Native Tools” / Developer PowerShell). CI uses Ninja.
+
 ```powershell
 cd path\to\mixing_plugin_decoder
 
-# Core Catch2 tests
+# Core Catch2 tests (VS multi-config example)
 cmake -S native/core -B native/core/build -G "Visual Studio 17 2022" -A x64 -DMPD_CORE_BUILD_TESTS=ON
 cmake --build native/core/build --config Release
 ctest --test-dir native/core/build -C Release --output-on-failure
+
+# Or Ninja (single-config; same pattern CI uses):
+# cmake -S native/core -B native/core/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DMPD_CORE_BUILD_TESTS=ON
+# cmake --build native/core/build
+# ctest --test-dir native/core/build --output-on-failure
 
 # VST3 + Standalone (fetches JUCE 8.0.6 once)
 cmake -S native/plugin -B native/plugin/build -G "Visual Studio 17 2022" -A x64 `
@@ -60,7 +65,8 @@ cmake --build native/plugin/build --config Release
 
 Artifacts land under:
 
-`native/plugin/build/MixingPluginDecoder_artefacts/Release/`
+`native/plugin/build/MixingPluginDecoder_artefacts/Release/` (VS multi-config)  
+or `native/plugin/build/MixingPluginDecoder_artefacts/` (Ninja / single-config)
 
 - `Standalone/*.exe`
 - `VST3/*.vst3`
