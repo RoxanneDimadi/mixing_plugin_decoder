@@ -47,6 +47,7 @@ if(MPD_BUILD_VST3 AND MPD_FETCH_JUCE)
         PRIVATE
             Source/PluginProcessor.cpp
             Source/PluginEditor.cpp
+            Source/LookAndFeel_MPD.cpp
     )
 
     target_include_directories(MixingPluginDecoder

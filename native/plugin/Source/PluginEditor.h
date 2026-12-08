@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LookAndFeel_MPD.h"
 #include "PluginProcessor.h"
 
 class MixingPluginDecoderEditor final : public juce::AudioProcessorEditor,
@@ -17,27 +18,40 @@ private:
     void refreshResultsTable();
     void chooseWav(bool dry);
     void setBusy(bool busy);
-    void applyControlColours();
     void syncPathLabels();
+    void styleSectionLabel(juce::Label& label, const juce::String& text);
 
     MixingPluginDecoderProcessor& processor_;
+    LookAndFeel_MPD lookAndFeel_;
 
     juce::Label title_;
+    juce::Label subtitle_;
     juce::Label versionLabel_;
+
+    juce::Label sourcesSection_;
     juce::TextButton loadDryButton_ { "Load dry WAV" };
     juce::TextButton loadTargetButton_ { "Load target WAV" };
+    juce::Label dryPathLabel_;
+    juce::Label targetPathLabel_;
+
+    juce::Label matchingSection_;
     juce::Label chainLabel_;
     juce::ComboBox chainBox_;
     juce::Label optimizerLabel_;
     juce::ComboBox optimizerBox_;
     juce::Label budgetLabel_;
     juce::Slider budgetSlider_;
+
     juce::TextButton estimateButton_ { "Estimate settings" };
     juce::TextButton simulateButton_ { "Simulate (offline)" };
-    juce::Label dryPathLabel_;
-    juce::Label targetPathLabel_;
     juce::Label statusLabel_;
+
+    juce::Label resultsSection_;
     juce::TextEditor results_;
+
+    juce::Rectangle<int> sourcesPanel_;
+    juce::Rectangle<int> matchingPanel_;
+    juce::Rectangle<int> resultsPanel_;
 
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
     using ComboAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
