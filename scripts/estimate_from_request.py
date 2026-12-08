@@ -48,11 +48,21 @@ def main() -> int:
     session = req.get("session") or {}
     chain_cfg = session.get("chain") or []
     specs: list[PluginSpec] = []
+    vendor_fallbacks: list[str] = []
     for item in chain_cfg:
-        source = str(item.get("source", "pedalboard"))
+        source = str(item.get("source", "pedalboard")).lower().strip()
         if source != "pedalboard":
-            # VST3 render path is host/OS specific; fall back to a gain proxy for CI.
-            specs.append(PluginSpec(name="gain", source="pedalboard"))
+            # Waves/FabFilter require a licensed local .vst3 via .env. Dry-run /
+            # CI substitutes a pedalboard gain stage so the bridge still works.
+            vendor_fallbacks.append(str(item.get("name", source)))
+            specs.append(
+                PluginSpec(
+                    name="gain",
+                    source="pedalboard",
+                    params={"gain_db": 0.0},
+                    param_ranges={"gain_db": (-24.0, 24.0)},
+                )
+            )
             continue
         ranges = {}
         params = {}
@@ -114,6 +124,12 @@ def main() -> int:
         "rows": rows,
         "identifiable_count": len(identifiable),
         "non_identifiable": [r["parameter"] for r in skipped],
+        "vendor_fallbacks": vendor_fallbacks,
+        "notes": (
+            "Waves/FabFilter slots were replaced with pedalboard gain for dry-run"
+            if vendor_fallbacks
+            else "pedalboard-only chain"
+        ),
     }
     out = Path(args.output_json)
     out.parent.mkdir(parents=True, exist_ok=True)

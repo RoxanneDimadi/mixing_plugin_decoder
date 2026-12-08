@@ -127,6 +127,10 @@ def test_estimate_from_request_vendor_source_falls_back(tmp_path: Path) -> None:
         },
     )
     assert payload["ok"] is True
+    assert payload.get("vendor_fallbacks")
+    assert "pedalboard" in payload.get("notes", "").lower() or "gain" in payload.get(
+        "notes", ""
+    ).lower()
 
 
 def test_estimate_from_request_windows_unicode_path_in_json(tmp_path: Path) -> None:
