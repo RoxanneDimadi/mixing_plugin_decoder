@@ -1,0 +1,69 @@
+[tools]
+python = "3.12"
+
+[env]
+_.file = ".env"
+UV_LINK_MODE = "copy"
+
+[tasks.sync]
+description = "Install Python deps with uv"
+run = "uv sync --all-extras"
+
+[tasks.lint]
+description = "Run ruff lint"
+run = "uv run ruff check ."
+
+[tasks.format]
+description = "Format with ruff"
+run = "uv run ruff format ."
+
+[tasks.test]
+description = "Run unit tests (synthetic audio only)"
+run = "uv run pytest"
+
+[tasks.quick]
+description = "End-to-end quick test with synthetic clips and pedalboard"
+run = "uv run python scripts/quick_test.py"
+
+[tasks.render-data]
+description = "Render dry/wet pairs from config"
+run = "uv run python scripts/render_data.py --config configs/default.yaml"
+
+[tasks.embed]
+description = "Compute embeddings for rendered pairs"
+run = "uv run python scripts/embed.py --config configs/default.yaml"
+
+[tasks.estimate-ito]
+description = "Inference-time optimization (CMA-ES / Optuna)"
+run = "uv run python scripts/estimate_ito.py --config configs/ito.yaml"
+
+[tasks.train-regressor]
+description = "Train direct parameter regressor"
+run = "uv run python scripts/train_regressor.py --config configs/regressor.yaml"
+
+[tasks.evaluate]
+description = "Evaluate RQ1–RQ3 metrics"
+run = "uv run python scripts/evaluate.py --config configs/default.yaml"
+
+[tasks.listening-prep]
+description = "Prepare blind listening test materials"
+run = "uv run python scripts/listening_prep.py --config configs/default.yaml"
+
+[tasks.native-test]
+description = "Configure/build/run Catch2 tests in native/core"
+run = """
+cmake -S native/core -B native/core/build -DMPD_CORE_BUILD_TESTS=ON
+cmake --build native/core/build
+ctest --test-dir native/core/build --output-on-failure
+"""
+
+[tasks.plugin-build]
+description = "Configure/build JUCE VST3 + Standalone (fetches JUCE 8.0.6; needs GUI/audio deps on Linux)"
+run = """
+cmake -S native/plugin -B native/plugin/build -DMPD_FETCH_JUCE=ON -DMPD_BUILD_VST3=ON -DMPD_CORE_BUILD_TESTS=OFF
+cmake --build native/plugin/build --config Release
+"""
+
+[tasks.check]
+description = "Lint + unit tests"
+depends = ["lint", "test"]

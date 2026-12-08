@@ -1,0 +1,14 @@
+# Pedalboard built-ins for unit tests and quick synthetic runs.
+plugins:
+  - name: gain
+    source: pedalboard
+  - name: compressor
+    source: pedalboard
+  - name: peak_eq
+    source: pedalboard
+  - name: reverb
+    source: pedalboard
+  - name: distortion
+    source: pedalboard
+  - name: delay
+    source: pedalboard

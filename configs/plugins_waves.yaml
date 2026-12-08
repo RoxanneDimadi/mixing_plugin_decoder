@@ -1,0 +1,12 @@
+# Waves VST3 chain (requires WAVES_VST3_PATH in local .env).
+# Prefer Waves for product-facing estimation; pedalboard remains for tests.
+vendor: waves
+env_var: WAVES_VST3_PATH
+plugins:
+  - name: waves_plugin
+    source: waves
+    # Fill param_ranges after discovering the loaded plugin's parameters.
+    param_ranges: {}
+notes:
+  - Set WAVES_VST3_PATH to the absolute .vst3 bundle/binary path.
+  - Do not commit .env or plugin binaries.

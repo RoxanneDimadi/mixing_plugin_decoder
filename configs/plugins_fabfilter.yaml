@@ -1,0 +1,11 @@
+# FabFilter VST3 chain (requires FABFILTER_VST3_PATH in local .env).
+# Use after Waves path is working; pedalboard remains for tests.
+vendor: fabfilter
+env_var: FABFILTER_VST3_PATH
+plugins:
+  - name: fabfilter_plugin
+    source: fabfilter
+    param_ranges: {}
+notes:
+  - Set FABFILTER_VST3_PATH to the absolute .vst3 bundle/binary path.
+  - Do not commit .env or plugin binaries.
