@@ -12,7 +12,7 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     setResizable(true, true);
     setResizeLimits(600, 480, 1400, 1000);
 
-    title_.setText("Mixing Plugin Decoder", juce::dontSendNotification);
+    title_.setText("Mixer Decoder", juce::dontSendNotification);
     title_.getProperties().set("mpdTitle", true);
     title_.setJustificationType(juce::Justification::centredLeft);
     title_.setTitle("Plugin title");

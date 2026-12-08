@@ -2,7 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
-/** Custom LookAndFeel for Mixing Plugin Decoder — colours and widget chrome only. */
+/** Custom LookAndFeel for Mixer Decoder — colours and widget chrome only. */
 class LookAndFeel_MPD final : public juce::LookAndFeel_V4
 {
 public:

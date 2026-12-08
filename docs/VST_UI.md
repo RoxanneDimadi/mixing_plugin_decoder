@@ -4,7 +4,7 @@ Editor layout preview (mock): [plugin-ui.md](plugin-ui.md).
 
 ## Product flow
 
-1. Load the **Mixing Plugin Decoder** VST3 in a DAW (or the JUCE Standalone build).
+1. Load the **Mixer Decoder** VST3 in a DAW (or the JUCE Standalone build).
 2. Choose a **dry WAV** (unprocessed input song) and a **target WAV** (processed reference mix to match).
 3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
 4. Run estimation (CMA-ES / Optuna / random via the Python ST-ITO bridge) — queued on a **background ThreadPool job**.

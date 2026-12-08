@@ -85,7 +85,7 @@ Prefer synthetic clips (`mise run e2e-smoke` / `mise run quick`) until you need 
 | CMake ≥ 3.22, C++17 compiler | MSVC / Xcode / Clang / GCC |
 | JUCE 8 (fetched by CMake) | First configure downloads the framework |
 | Linux GUI/audio libs | e.g. ALSA, X11, FreeType, (often) WebKit disabled in our flags |
-| Built artifact | `Mixing Plugin Decoder.vst3` under the CMake build tree; copy into your OS VST3 folder |
+| Built artifact | `Mixer Decoder.vst3` under the CMake build tree; copy into your OS VST3 folder |
 
 See [VST_UI.md](VST_UI.md) for build/install commands per OS. Windows CI artifacts: [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).
 

@@ -1,14 +1,14 @@
-# Mixing Plugin Decoder — plugin UI
+# Mixer Decoder — plugin UI
 
 Preview of the JUCE editor (`native/plugin/Source/PluginEditor.*` + `LookAndFeel_MPD.*`), default window **760×640** (resizable **600×480**–**1400×1000**). Hosts apply their own UI scale; the editor does not call `setScaleFactor`.
 
-![Mixing Plugin Decoder plugin UI](images/mixing-plugin-decoder-ui.png)
+![Mixer Decoder plugin UI](images/mixing-plugin-decoder-ui.png)
 
 ## What you see
 
 | Control | Role |
 |---------|------|
-| **Mixing Plugin Decoder** / subtitle / `v0.1.0` | Title, one-line purpose, CMake `PROJECT_VERSION` |
+| **Mixer Decoder** / subtitle / `v0.1.0` | Title, one-line purpose, CMake `PROJECT_VERSION` |
 | **SOURCES** | Section: load audio for matching |
 | **Load dry WAV** | File chooser — **dry WAV = unprocessed input** song/source |
 | **Load target WAV** | File chooser — **target WAV = processed reference** mix to match |
