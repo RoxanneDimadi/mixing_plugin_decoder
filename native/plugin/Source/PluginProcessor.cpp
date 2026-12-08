@@ -62,11 +62,17 @@ bool MixingPluginDecoderProcessor::isBusesLayoutSupported(const BusesLayout& lay
 
 void MixingPluginDecoderProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
-    // Realtime-safe pass-through: no file I/O, no Python, no locks that wait on jobs.
+    // Realtime-safe pass-through: no file I/O, no Python, no locks, no allocs.
+    // Hosts may call with zero samples to flush parameters (Steinberg VST3 FAQ).
     juce::ScopedNoDenormals noDenormals;
-    juce::ignoreUnused(noDenormals);
+    juce::ignoreUnused(noDenormals); // keep guard alive for the whole callback
+
+    const auto numSamples = buffer.getNumSamples();
+    if (numSamples <= 0)
+        return;
+
     for (auto i = getTotalNumInputChannels(); i < getTotalNumOutputChannels(); ++i)
-        buffer.clear(i, 0, buffer.getNumSamples());
+        buffer.clear(i, 0, numSamples);
 }
 
 juce::AudioProcessorEditor* MixingPluginDecoderProcessor::createEditor()
