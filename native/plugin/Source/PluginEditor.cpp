@@ -1,34 +1,41 @@
 #include "PluginEditor.h"
 
-namespace
-{
-constexpr auto kBg = 0xff12151c;
-constexpr auto kPanel = 0xff2a3140;
-constexpr auto kText = 0xffe8ecf4;
-constexpr auto kMuted = 0xffa8b0c0;
-constexpr auto kBusy = 0xfff0c674;
-constexpr auto kReady = 0xff8fbc8f;
-} // namespace
-
 MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcessor& p)
     : AudioProcessorEditor(&p)
     , processor_(p)
 {
-    setSize(720, 560);
-    // Constrained resize (JUCE / host convention); corner grip for user resize.
-    setResizable(true, true);
-    setResizeLimits(560, 420, 1400, 1000);
+    setLookAndFeel(&lookAndFeel_);
+    const auto& pal = lookAndFeel_.getPalette();
 
-    title_.setText("Mixing Plugin Decoder", juce::dontSendNotification);
-    title_.setFont(juce::FontOptions(22.0f, juce::Font::bold));
+    // Default size; constrained resize; hosts apply their own scale — do not call setScaleFactor.
+    setSize(760, 640);
+    setResizable(true, true);
+    setResizeLimits(600, 480, 1400, 1000);
+
+    title_.setText("Mixer Decoder", juce::dontSendNotification);
+    title_.getProperties().set("mpdTitle", true);
     title_.setJustificationType(juce::Justification::centredLeft);
     title_.setTitle("Plugin title");
+    title_.setColour(juce::Label::textColourId, pal.text);
     addAndMakeVisible(title_);
+
+    subtitle_.setText("Match dry input to a processed reference · audio stays pass-through",
+                      juce::dontSendNotification);
+    subtitle_.getProperties().set("mpdSubtitle", true);
+    subtitle_.setJustificationType(juce::Justification::centredLeft);
+    subtitle_.setTitle("Plugin subtitle");
+    subtitle_.setColour(juce::Label::textColourId, pal.muted);
+    addAndMakeVisible(subtitle_);
 
     versionLabel_.setText("v" + processor_.getPluginVersion(), juce::dontSendNotification);
     versionLabel_.setJustificationType(juce::Justification::centredRight);
     versionLabel_.setTitle("Plugin version");
+    versionLabel_.setColour(juce::Label::textColourId, pal.muted);
     addAndMakeVisible(versionLabel_);
+
+    styleSectionLabel(sourcesSection_, "SOURCES");
+    styleSectionLabel(matchingSection_, "MATCHING");
+    styleSectionLabel(resultsSection_, "RESULTS");
 
     loadDryButton_.setTitle("Load dry WAV");
     loadDryButton_.setTooltip("Dry WAV = unprocessed input song used as the source for matching.");
@@ -41,8 +48,17 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     loadDryButton_.addListener(this);
     loadTargetButton_.addListener(this);
 
+    dryPathLabel_.setTitle("Dry WAV path (unprocessed input)");
+    dryPathLabel_.setColour(juce::Label::textColourId, pal.muted);
+    targetPathLabel_.setTitle("Target WAV path (processed reference)");
+    targetPathLabel_.setColour(juce::Label::textColourId, pal.muted);
+    addAndMakeVisible(dryPathLabel_);
+    addAndMakeVisible(targetPathLabel_);
+    syncPathLabels();
+
     chainLabel_.setText("Chain", juce::dontSendNotification);
     chainLabel_.setTitle("Plugin chain");
+    chainLabel_.setColour(juce::Label::textColourId, pal.muted);
     addAndMakeVisible(chainLabel_);
     chainBox_.addItem("Pedalboard (tests)", 1);
     chainBox_.addItem("Waves (WAVES_VST3_PATH)", 2);
@@ -54,6 +70,7 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
 
     optimizerLabel_.setText("Optimizer", juce::dontSendNotification);
     optimizerLabel_.setTitle("Optimizer");
+    optimizerLabel_.setColour(juce::Label::textColourId, pal.muted);
     addAndMakeVisible(optimizerLabel_);
     optimizerBox_.addItem("cmaes", 1);
     optimizerBox_.addItem("optuna", 2);
@@ -63,17 +80,19 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     optimizerBox_.setWantsKeyboardFocus(true);
     addAndMakeVisible(optimizerBox_);
 
-    budgetLabel_.setText("Budget", juce::dontSendNotification);
+    budgetLabel_.setText("Budget (trials)", juce::dontSendNotification);
     budgetLabel_.setTitle("Search budget");
+    budgetLabel_.setColour(juce::Label::textColourId, pal.muted);
     addAndMakeVisible(budgetLabel_);
     budgetSlider_.setRange(8, 256, 1);
-    budgetSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 22);
+    budgetSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 56, 24);
     budgetSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
     budgetSlider_.setTitle("Search budget");
     budgetSlider_.setTooltip("Number of optimizer trials (higher is slower). Host-automatable via APVTS.");
     budgetSlider_.setWantsKeyboardFocus(true);
     addAndMakeVisible(budgetSlider_);
 
+    estimateButton_.getProperties().set("mpdPrimary", true);
     estimateButton_.setTitle("Estimate settings");
     estimateButton_.setTooltip("Run estimation on a background thread (audio stays pass-through).");
     estimateButton_.setWantsKeyboardFocus(true);
@@ -85,14 +104,10 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     estimateButton_.addListener(this);
     simulateButton_.addListener(this);
 
-    dryPathLabel_.setTitle("Dry WAV path (unprocessed input)");
-    targetPathLabel_.setTitle("Target WAV path (processed reference)");
     statusLabel_.setText("Ready — audio is pass-through", juce::dontSendNotification);
     statusLabel_.setTitle("Estimation status");
-    addAndMakeVisible(dryPathLabel_);
-    addAndMakeVisible(targetPathLabel_);
+    statusLabel_.setColour(juce::Label::textColourId, pal.ready);
     addAndMakeVisible(statusLabel_);
-    syncPathLabels();
 
     results_.setMultiLine(true);
     results_.setReadOnly(true);
@@ -123,7 +138,6 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     simulateButton_.setExplicitFocusOrder(7);
     results_.setExplicitFocusOrder(8);
 
-    applyControlColours();
     setBusy(false);
 }
 
@@ -136,6 +150,17 @@ MixingPluginDecoderEditor::~MixingPluginDecoderEditor()
     loadTargetButton_.removeListener(this);
     estimateButton_.removeListener(this);
     simulateButton_.removeListener(this);
+    setLookAndFeel(nullptr);
+}
+
+void MixingPluginDecoderEditor::styleSectionLabel(juce::Label& label, const juce::String& text)
+{
+    label.setText(text, juce::dontSendNotification);
+    label.getProperties().set("mpdSection", true);
+    label.setJustificationType(juce::Justification::centredLeft);
+    label.setTitle(text + " section");
+    label.setColour(juce::Label::textColourId, lookAndFeel_.getPalette().accent);
+    addAndMakeVisible(label);
 }
 
 void MixingPluginDecoderEditor::syncPathLabels()
@@ -154,71 +179,98 @@ void MixingPluginDecoderEditor::syncPathLabels()
                                  juce::dontSendNotification);
 }
 
-void MixingPluginDecoderEditor::applyControlColours()
-{
-    const auto text = juce::Colour(kText);
-    const auto muted = juce::Colour(kMuted);
-
-    title_.setColour(juce::Label::textColourId, text);
-    versionLabel_.setColour(juce::Label::textColourId, muted);
-    chainLabel_.setColour(juce::Label::textColourId, muted);
-    optimizerLabel_.setColour(juce::Label::textColourId, muted);
-    budgetLabel_.setColour(juce::Label::textColourId, muted);
-    dryPathLabel_.setColour(juce::Label::textColourId, muted);
-    targetPathLabel_.setColour(juce::Label::textColourId, muted);
-
-    results_.setColour(juce::TextEditor::backgroundColourId, juce::Colour(0xff1a1f2a));
-    results_.setColour(juce::TextEditor::outlineColourId, juce::Colour(0xff3a4254));
-    results_.setColour(juce::TextEditor::textColourId, text);
-}
-
 void MixingPluginDecoderEditor::paint(juce::Graphics& g)
 {
-    g.fillAll(juce::Colour(kBg));
-    g.setColour(juce::Colour(kPanel));
-    g.fillRoundedRectangle(getLocalBounds().reduced(10).toFloat(), 10.0f);
+    const auto& pal = lookAndFeel_.getPalette();
+    g.fillAll(pal.background);
+
+    auto drawPanel = [&](juce::Rectangle<int> r)
+    {
+        g.setColour(pal.surface);
+        g.fillRoundedRectangle(r.toFloat(), 10.0f);
+        g.setColour(pal.border.withMultipliedAlpha(0.85f));
+        g.drawRoundedRectangle(r.toFloat().reduced(0.5f), 10.0f, 1.0f);
+    };
+
+    drawPanel(sourcesPanel_);
+    drawPanel(matchingPanel_);
+    drawPanel(resultsPanel_);
 }
 
 void MixingPluginDecoderEditor::resized()
 {
-    auto area = getLocalBounds().reduced(20);
-    auto titleRow = area.removeFromTop(32);
-    title_.setBounds(titleRow.removeFromLeft(titleRow.getWidth() - 80));
-    versionLabel_.setBounds(titleRow);
-    area.removeFromTop(8);
+    auto area = getLocalBounds().reduced(16);
 
-    auto row1 = area.removeFromTop(28);
-    loadDryButton_.setBounds(row1.removeFromLeft(140));
-    row1.removeFromLeft(8);
-    loadTargetButton_.setBounds(row1.removeFromLeft(160));
-    area.removeFromTop(6);
-    dryPathLabel_.setBounds(area.removeFromTop(22));
-    targetPathLabel_.setBounds(area.removeFromTop(22));
-    area.removeFromTop(8);
+    auto header = area.removeFromTop(52);
+    auto versionCol = header.removeFromRight(72);
+    versionLabel_.setBounds(versionCol.removeFromTop(24));
+    title_.setBounds(header.removeFromTop(28));
+    subtitle_.setBounds(header);
 
-    auto labelRow = area.removeFromTop(18);
-    chainLabel_.setBounds(labelRow.removeFromLeft(260));
-    labelRow.removeFromLeft(8);
-    optimizerLabel_.setBounds(labelRow.removeFromLeft(120));
-    area.removeFromTop(2);
+    area.removeFromTop(10);
 
-    auto row2 = area.removeFromTop(28);
-    chainBox_.setBounds(row2.removeFromLeft(260));
-    row2.removeFromLeft(8);
-    optimizerBox_.setBounds(row2.removeFromLeft(120));
-    area.removeFromTop(6);
-    budgetLabel_.setBounds(area.removeFromTop(18));
-    budgetSlider_.setBounds(area.removeFromTop(28));
-    area.removeFromTop(8);
+    // Proportional panels so host scale / resize keep hierarchy readable.
+    const int sourcesH = juce::jlimit(118, 150, area.getHeight() / 5);
+    const int matchingH = juce::jlimit(196, 230, area.getHeight() / 3);
+    sourcesPanel_ = area.removeFromTop(sourcesH);
+    area.removeFromTop(10);
+    matchingPanel_ = area.removeFromTop(matchingH);
+    area.removeFromTop(10);
+    resultsPanel_ = area;
 
-    auto row3 = area.removeFromTop(32);
-    estimateButton_.setBounds(row3.removeFromLeft(180));
-    row3.removeFromLeft(8);
-    simulateButton_.setBounds(row3.removeFromLeft(180));
-    area.removeFromTop(6);
-    statusLabel_.setBounds(area.removeFromTop(22));
-    area.removeFromTop(8);
-    results_.setBounds(area);
+    {
+        auto s = sourcesPanel_.reduced(14, 10);
+        sourcesSection_.setBounds(s.removeFromTop(18));
+        s.removeFromTop(6);
+        auto buttons = s.removeFromTop(32);
+        const int gap = 10;
+        const int half = (buttons.getWidth() - gap) / 2;
+        loadDryButton_.setBounds(buttons.removeFromLeft(half));
+        buttons.removeFromLeft(gap);
+        loadTargetButton_.setBounds(buttons);
+        s.removeFromTop(6);
+        dryPathLabel_.setBounds(s.removeFromTop(20));
+        targetPathLabel_.setBounds(s.removeFromTop(20));
+    }
+
+    {
+        auto m = matchingPanel_.reduced(14, 10);
+        matchingSection_.setBounds(m.removeFromTop(18));
+        m.removeFromTop(4);
+
+        auto labels = m.removeFromTop(18);
+        const int gap = 10;
+        const int chainW = juce::jmax(200, (labels.getWidth() * 2) / 3);
+        chainLabel_.setBounds(labels.removeFromLeft(chainW));
+        labels.removeFromLeft(gap);
+        optimizerLabel_.setBounds(labels);
+
+        auto combos = m.removeFromTop(30);
+        chainBox_.setBounds(combos.removeFromLeft(chainW));
+        combos.removeFromLeft(gap);
+        optimizerBox_.setBounds(combos);
+
+        m.removeFromTop(8);
+        budgetLabel_.setBounds(m.removeFromTop(18));
+        budgetSlider_.setBounds(m.removeFromTop(28));
+        m.removeFromTop(8);
+
+        auto actions = m.removeFromTop(34);
+        const int btnGap = 10;
+        const int estimateW = juce::jmin(200, (actions.getWidth() - btnGap) / 2);
+        estimateButton_.setBounds(actions.removeFromLeft(estimateW));
+        actions.removeFromLeft(btnGap);
+        simulateButton_.setBounds(actions.removeFromLeft(estimateW));
+        m.removeFromTop(4);
+        statusLabel_.setBounds(m.removeFromTop(20));
+    }
+
+    {
+        auto r = resultsPanel_.reduced(14, 10);
+        resultsSection_.setBounds(r.removeFromTop(18));
+        r.removeFromTop(6);
+        results_.setBounds(r);
+    }
 }
 
 void MixingPluginDecoderEditor::setBusy(bool busy)
@@ -231,16 +283,17 @@ void MixingPluginDecoderEditor::setBusy(bool busy)
     optimizerBox_.setEnabled(!busy);
     budgetSlider_.setEnabled(!busy);
 
+    const auto& pal = lookAndFeel_.getPalette();
     if (busy)
     {
         statusLabel_.setText("Estimating on background thread — audio stays pass-through",
                              juce::dontSendNotification);
-        statusLabel_.setColour(juce::Label::textColourId, juce::Colour(kBusy));
+        statusLabel_.setColour(juce::Label::textColourId, pal.busy);
     }
     else
     {
         statusLabel_.setText("Ready — audio is pass-through", juce::dontSendNotification);
-        statusLabel_.setColour(juce::Label::textColourId, juce::Colour(kReady));
+        statusLabel_.setColour(juce::Label::textColourId, pal.ready);
     }
 }
 
@@ -279,6 +332,7 @@ void MixingPluginDecoderEditor::buttonClicked(juce::Button* button)
 
     // Budget / optimizer / chain come from APVTS attachments; sync into session before job.
     const bool simulate = (button == &simulateButton_);
+    juce::ignoreUnused(simulate);
     setBusy(true);
     const bool queued = processor_.queueEstimation(simulate, [this](mpd::EstimationResult result)
     {
@@ -289,14 +343,14 @@ void MixingPluginDecoderEditor::buttonClicked(juce::Button* button)
             results_.setText("Estimation failed:\n" + juce::String(result.error),
                              juce::dontSendNotification);
             statusLabel_.setText("Estimation failed", juce::dontSendNotification);
-            statusLabel_.setColour(juce::Label::textColourId, juce::Colours::indianred);
+            statusLabel_.setColour(juce::Label::textColourId, lookAndFeel_.getPalette().danger);
         }
     });
     if (!queued)
     {
         setBusy(false);
         statusLabel_.setText("Estimation already running", juce::dontSendNotification);
-        statusLabel_.setColour(juce::Label::textColourId, juce::Colour(kBusy));
+        statusLabel_.setColour(juce::Label::textColourId, lookAndFeel_.getPalette().busy);
     }
 }
 

@@ -88,7 +88,7 @@ Same `cmake` / `cmake --build` / `ctest` commands work from Git Bash if `cmake` 
    - **FL Studio:** Options → Manage plugins → Find plugins
    - **Reaper:** Preferences → Plug-ins → VST → Clear cache/re-scan
 
-3. Insert **Mixing Plugin Decoder** on a track (Fx / Analyzer category).
+3. Insert **Mixer Decoder** on a track (Fx / Analyzer category).
 
 ## Run Standalone (no DAW)
 

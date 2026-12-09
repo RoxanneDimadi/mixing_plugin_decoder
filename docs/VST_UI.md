@@ -4,7 +4,7 @@ Editor layout preview (mock): [plugin-ui.md](plugin-ui.md).
 
 ## Product flow
 
-1. Load the **Mixing Plugin Decoder** VST3 in a DAW (or the JUCE Standalone build).
+1. Load the **Mixer Decoder** VST3 in a DAW (or the JUCE Standalone build).
 2. Choose a **dry WAV** (unprocessed input song) and a **target WAV** (processed reference mix to match).
 3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
 4. Run estimation (CMA-ES / Optuna / random via the Python ST-ITO bridge) — queued on a **background ThreadPool job**.
@@ -31,7 +31,7 @@ The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does 
 | State save/restore | APVTS ValueTree + `pluginStateJson` (`EstimationRequest` via `mpd::PluginState`); legacy raw-JSON blobs still load |
 | Threading | UI → `queueEstimation` → `juce::ThreadPool`; completion marshalled with `MessageManager::callAsync` |
 | Audio callback | `ScopedNoDenormals`; zero-sample early return; clear unused outs; NaN/Inf scrub to 0; no locks/IO/Python |
-| Editor | Constrained resize (`560×420`–`1400×1000`); a11y titles/tooltips; focus order; contrast text; busy status |
+| Editor | Custom `LookAndFeel_MPD`; sectioned layout; constrained resize (`600×480`–`1400×1000`); a11y titles/tooltips; focus order; contrast text; busy status; host applies scale (editor does not call `setScaleFactor`) |
 | Model vs host | Estimator protocol + normalize/split helpers live in `native/core`; JUCE host is a thin UI shell |
 | Formats | VST3 + Standalone |
 | Vendor plugins | Waves / FabFilter paths from env (`WAVES_VST3_PATH`, `FABFILTER_VST3_PATH`); pedalboard for tests — see [SECURITY.md](../SECURITY.md) |
@@ -39,7 +39,6 @@ The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does 
 
 ### Standards intentionally deferred
 
-- Custom LookAndFeel / visual redesign (structural standards only; refresh preview PNG when layout shifts).
 - Live wet FX apply / RTTransfer for DSP state (analyzer remains pass-through until that lands).
 
 ## Layout
