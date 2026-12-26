@@ -37,7 +37,7 @@ def cmaes_minimize(
         "bounds": [0.0, 1.0],
         "maxfevals": budget,
         "verbose": -9,
-        "seed": seed,
+        "seed": seed + 1,  # cma reads 0 as "seed from the clock"
     }
     history: list[float] = []
 

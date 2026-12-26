@@ -29,7 +29,7 @@ if(MPD_BUILD_VST3 AND MPD_FETCH_JUCE)
         PLUGIN_MANUFACTURER_CODE Mpdr
         PLUGIN_CODE Mpde
         FORMATS VST3 Standalone
-        PRODUCT_NAME "Mixing Plugin Decoder"
+        PRODUCT_NAME "Mixer Decoder"
         VERSION ${PROJECT_VERSION}
         BUNDLE_ID "com.mixingplugindecoder.estimator"
         IS_SYNTH FALSE
@@ -47,6 +47,7 @@ if(MPD_BUILD_VST3 AND MPD_FETCH_JUCE)
         PRIVATE
             Source/PluginProcessor.cpp
             Source/PluginEditor.cpp
+            Source/LookAndFeel_MPD.cpp
     )
 
     target_include_directories(MixingPluginDecoder

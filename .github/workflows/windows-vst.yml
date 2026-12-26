@@ -86,7 +86,7 @@ jobs:
           Compress-Archive -Path "$out/MixingPluginDecoder.vst3" -DestinationPath "$out/MixingPluginDecoder.vst3.zip" -Force
 
           @"
-          name=Mixing Plugin Decoder
+          name=Mixer Decoder
           version=$version
           git_sha=$sha
           ref=$env:GITHUB_REF

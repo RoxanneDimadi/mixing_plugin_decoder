@@ -8,6 +8,7 @@ from mixing_plugin_decoder.data.synthetic import make_music_clip
 from mixing_plugin_decoder.data.training import default_chain
 from mixing_plugin_decoder.embeddings.base import get_embedding_backend
 from mixing_plugin_decoder.estimators.ito import ITOConfig, run_ito, search_errors
+from mixing_plugin_decoder.estimators.objective import SpectralMatch
 from mixing_plugin_decoder.estimators.recording_pair import prepare_pair
 from mixing_plugin_decoder.evaluation.rq1_params import paired_improvement
 
@@ -56,19 +57,22 @@ def test_search_recovers_settings_from_nearby_start() -> None:
     chain = default_chain()
     dry = make_music_clip(3, 1, 2.0)
     start = chain.from_search(np.clip(chain.to_search(PARAMS) + 0.1, 0, 1))
-    result = run_ito(
-        dry,
-        chain.render(dry, SR, PARAMS),
-        chain,
-        get_embedding_backend("mel_stats"),
-        SR,
-        ITOConfig(budget=250, x0=chain.normalize(start)),
-    )
+    target = chain.render(dry, SR, PARAMS)
+
+    def search(budget: int):
+        embedder = get_embedding_backend("mel_stats")
+        config = ITOConfig(budget=budget, x0=chain.normalize(start))
+        return run_ito(dry, target, chain, embedder, SR, config)
+
+    result = search(250)
     errors = search_errors(chain, PARAMS, result.best_params)
     reverb = [e for name, e in errors.items() if ":reverb:" in name]
     assert np.mean(reverb) < 0.05
-    assert result.best_loss < 0.5 * result.history[0]
+    start_loss = SpectralMatch(target).distance(chain.render(dry, SR, start))
+    assert result.best_loss < 0.5 * start_loss
     assert result.best_params["1:reverb:freeze_mode"] == 0.0
+    # The default seed has to repeat (cma treats 0 as "use the clock").
+    assert search(20).best_params == search(20).best_params
 
 
 def test_paired_improvement_needs_more_than_noise() -> None:
