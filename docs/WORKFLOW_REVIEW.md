@@ -90,5 +90,5 @@ one `<song>` folder stay in the same split.
 
 - Targets are made with the same plugins the search uses. Nothing here shows how well a
   Waves or FabFilter chain, or a finished commercial mix, can be matched.
-- Only compressor followed by reverb is covered. Effect detection is untested.
+- Effects run in one assumed order, one of each at most. See [RESULTS.md](RESULTS.md) for how well they are detected.
 - AFx-Rep was not compared, because its weights could not be downloaded where this was run.

@@ -18,6 +18,8 @@ data:
   holdout_families: [piano]
   val_size: 0.15
   test_size: 0.2
+  # Six guitarists: train on three, stop on one, test on two.
+  family_test_size: {guitar: 0.34, vocals: 0.3}
   clip_seconds: 4.0
   warmup_seconds: 1.0
   n_train: 12000

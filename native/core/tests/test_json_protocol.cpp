@@ -42,6 +42,33 @@ TEST_CASE("estimation result round-trip", "[json]")
     REQUIRE(out.rows[1].nonIdentifiable);
 }
 
+TEST_CASE("detected effects carry labels and no knob reference", "[json]")
+{
+    const auto out = mpd::estimationResultFromJson(
+        R"({"ok": true, "error": "", "best_loss": 0.2, "summary": "Found: EQ bell",
+            "rows": [{"parameter": "0:peak_eq:gain_db", "estimated_norm": 0.75,
+                      "non_identifiable": false, "has_reference": false,
+                      "label": "EQ bell: gain", "display": "+6.0 dB"}]})");
+    REQUIRE(out.summary == "Found: EQ bell");
+    REQUIRE(out.rows.size() == 1);
+    REQUIRE_FALSE(out.rows[0].hasReference);
+    REQUIRE(out.rows[0].label == "EQ bell: gain");
+    REQUIRE(out.rows[0].display == "+6.0 dB");
+
+    const auto again = mpd::estimationResultFromJson(mpd::estimationResultToJson(out));
+    REQUIRE(again.summary == out.summary);
+    REQUIRE(again.rows[0].display == out.rows[0].display);
+    REQUIRE_FALSE(again.rows[0].hasReference);
+}
+
+TEST_CASE("an empty chain survives the round trip", "[json]")
+{
+    mpd::EstimationRequest req; // no chain: the bridge detects the effects
+    const auto json = mpd::estimationRequestToJson(req);
+    REQUIRE(json.find("\"chain\":[]") != std::string::npos);
+    REQUIRE(mpd::estimationRequestFromJson(json).session.chain.empty());
+}
+
 TEST_CASE("estimation request round-trip preserves windows path escaping", "[json]")
 {
     mpd::EstimationRequest req;

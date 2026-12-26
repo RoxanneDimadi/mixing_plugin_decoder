@@ -327,6 +327,9 @@ inline EstimationResult estimationResultFromJson(const std::string& json)
     if (json.find("\"best_loss\"") != std::string::npos)
         result.bestLoss = detail::extractNumber(json, "best_loss");
 
+    if (json.find("\"summary\"") != std::string::npos)
+        result.summary = detail::extractString(json, "summary");
+
     // Pull rows by scanning for parameter objects.
     std::size_t pos = 0;
     while (true)
@@ -349,6 +352,11 @@ inline EstimationResult estimationResultFromJson(const std::string& json)
         if (obj.find("\"abs_error\"") != std::string::npos)
             row.absError = detail::extractNumber(obj, "abs_error");
         row.nonIdentifiable = detail::extractBool(obj, "non_identifiable", false);
+        row.hasReference = detail::extractBool(obj, "has_reference", true);
+        if (obj.find("\"label\"") != std::string::npos)
+            row.label = detail::extractString(obj, "label");
+        if (obj.find("\"display\"") != std::string::npos)
+            row.display = detail::extractString(obj, "display");
         result.rows.push_back(row);
         pos = objEnd + 1;
     }
@@ -361,6 +369,7 @@ inline std::string estimationResultToJson(const EstimationResult& result)
     o << std::setprecision(17);
     o << "{\"ok\":" << (result.ok ? "true" : "false") << ",";
     o << "\"error\":\"" << detail::escapeJson(result.error) << "\",";
+    o << "\"summary\":\"" << detail::escapeJson(result.summary) << "\",";
     o << "\"best_loss\":" << result.bestLoss << ",";
     o << "\"rows\":[";
     for (std::size_t i = 0; i < result.rows.size(); ++i)
@@ -373,6 +382,9 @@ inline std::string estimationResultToJson(const EstimationResult& result)
         o << "\"true_norm\":" << row.trueNorm << ",";
         o << "\"estimated_norm\":" << row.estimatedNorm << ",";
         o << "\"abs_error\":" << row.absError << ",";
+        o << "\"has_reference\":" << (row.hasReference ? "true" : "false") << ",";
+        o << "\"label\":\"" << detail::escapeJson(row.label) << "\",";
+        o << "\"display\":\"" << detail::escapeJson(row.display) << "\",";
         o << "\"non_identifiable\":" << (row.nonIdentifiable ? "true" : "false");
         o << "}";
     }

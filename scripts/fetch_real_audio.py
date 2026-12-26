@@ -2,13 +2,14 @@
 """Fetch a small real-instrument audio pool for training and evaluation.
 
 Reads only the parts it needs from three public datasets (about 1 GB of traffic,
-instead of the ~114 GB the full archives take) and writes 16-bit WAVs laid out as
+instead of the ~114 GB the full archives take), downloads two more in full (2.7 GB, for
+guitar and vocals), and writes 16-bit WAVs laid out as
 
     <out>/<family>/<group>/<clip>.wav
 
 ``group`` is the unit the train/val/test split keeps together: the drummer, the
-composition, or the instrument. Licenses: Groove and NSynth are CC BY 4.0,
-MAESTRO is CC BY-NC-SA 4.0 (non-commercial).
+composition, the instrument, the guitarist or the singer. Licenses: Groove, NSynth,
+GuitarSet and VocalSet are CC BY 4.0, MAESTRO is CC BY-NC-SA 4.0 (non-commercial).
 """
 
 from __future__ import annotations
@@ -19,10 +20,12 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import tarfile
 import urllib.request
 import zipfile
 from collections import defaultdict
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +38,15 @@ MAESTRO_CSV = f"{BUCKET}/magentadata/datasets/maestro/v3.0.0/maestro-v3.0.0.csv"
 NSYNTH = (
     f"{BUCKET}/download.magenta.tensorflow.org/datasets/nsynth/"
     "nsynth-test.jsonwav.tar.gz"
+)
+ZENODO = "https://zenodo.org/api/records"
+GUITARSET = (
+    f"{ZENODO}/3371780/files/audio_mono-mic.zip/content",
+    "275966d6610ac34999b58426beb119c3",
+)
+VOCALSET = (
+    f"{ZENODO}/1193957/files/VocalSet.zip/content",
+    "c44f60d34b8724b9a6f6d15e0a3158a9",
 )
 
 
@@ -189,6 +201,77 @@ def fetch_nsynth(out: Path, phrases: int, seconds: float, rng) -> int:
     return count
 
 
+def _download(source: tuple[str, str], folder: Path) -> zipfile.ZipFile:
+    """Fetch a whole archive once; Zenodo throttles many small range requests."""
+    url, md5 = source
+    dest = folder / url.split("/")[-2]
+    if not dest.exists():
+        folder.mkdir(parents=True, exist_ok=True)
+        partial = dest.with_suffix(".partial")
+        with urllib.request.urlopen(url, timeout=300) as resp, partial.open("wb") as fh:
+            shutil.copyfileobj(resp, fh, 1 << 20)
+        partial.replace(dest)
+    with dest.open("rb") as fh:
+        if hashlib.file_digest(fh, "md5").hexdigest() != md5:
+            raise SystemExit(f"{dest} is damaged. Delete it and run this again.")
+    return zipfile.ZipFile(dest)
+
+
+def _extract_people(
+    archive: zipfile.ZipFile,
+    person_of: re.Pattern[str],
+    folder: Path,
+    per_person: int,
+    seconds: float,
+    rng,
+) -> int:
+    """Copy clips of 5 s or more, chosen evenly across players or singers."""
+    by_person: dict[str, list[str]] = defaultdict(list)
+    for info in archive.infolist():
+        name = info.filename
+        found = person_of.search(name)
+        # Names starting with "." or "_" are macOS leftovers, not recordings.
+        if found and name.endswith(".wav") and Path(name).name[0] not in "._":
+            by_person[found[1]].append(name)
+    count = 0
+    for person, names in sorted(by_person.items()):
+        kept = 0
+        for name in rng.permutation(sorted(names)):
+            if kept == per_person:
+                break
+            audio, rate = sf.read(io.BytesIO(archive.read(str(name))), always_2d=True)
+            if len(audio) < 5 * rate:
+                continue
+            dest = folder / person / f"{_slug(Path(str(name)).stem)}.wav"
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            sf.write(str(dest), audio[: int(seconds * rate)], rate, subtype="PCM_16")
+            kept += 1
+        count += kept
+    return count
+
+
+def fetch_guitarset(out: Path, per_player: int, seconds: float, rng, downloads) -> int:
+    return _extract_people(
+        _download(GUITARSET, downloads),
+        re.compile(r"(?:^|/)(\d\d)_"),
+        out / "guitar",
+        per_player,
+        seconds,
+        rng,
+    )
+
+
+def fetch_vocalset(out: Path, per_singer: int, seconds: float, rng, downloads) -> int:
+    return _extract_people(
+        _download(VOCALSET, downloads),
+        re.compile(r"/((?:fe)?male\d+)/(?!spoken)"),
+        out / "vocals",
+        per_singer,
+        seconds,
+        rng,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", default="data/real_audio")
@@ -196,16 +279,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--drum-clips", type=int, default=10, help="per drummer")
     parser.add_argument("--piano-pieces", type=int, default=60)
     parser.add_argument("--phrases", type=int, default=2, help="per NSynth instrument")
+    parser.add_argument("--guitar-clips", type=int, default=60, help="per player")
+    parser.add_argument("--vocal-clips", type=int, default=30, help="per singer")
+    parser.add_argument(
+        "--downloads", default="data/downloads", help="kept archives (2.7 GB)"
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument(
-        "--families", nargs="+", default=["drums", "piano", "instruments"]
+        "--families",
+        nargs="+",
+        default=["drums", "piano", "instruments", "guitar", "vocals"],
     )
     args = parser.parse_args(argv)
     out = Path(args.out)
+    downloads = Path(args.downloads)
     jobs = [
         ("drums", fetch_groove, args.drum_clips),
         ("piano", fetch_maestro, args.piano_pieces),
         ("instruments", fetch_nsynth, args.phrases),
+        ("guitar", partial(fetch_guitarset, downloads=downloads), args.guitar_clips),
+        ("vocals", partial(fetch_vocalset, downloads=downloads), args.vocal_clips),
     ]
     for family, fetch, amount in jobs:
         if family not in args.families:

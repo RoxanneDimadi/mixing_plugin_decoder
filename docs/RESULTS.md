@@ -65,6 +65,99 @@ default of 96 renders on the same clips, in mono as it did then. It scored worse
 ignoring the audio. The new version uses 300 renders, so part of the gain may come from the
 longer search.
 
+## Finding the effects
+
+Measured 2026-12-26. Each clip was run through a random mix of 13 effects (three on average,
+sometimes none), and the detector was given only the dry and processed audio. The guitarists
+and singers were not used in training. Piano was never used in training at all.
+
+Reproduce (3.7 GB of downloads, then about 30 minutes of training and 15 of scoring on 4 cores):
+
+```bash
+uv run python scripts/fetch_real_audio.py
+uv run python scripts/train_detector.py
+uv run python scripts/detector_accuracy.py
+uv run python scripts/detector_accuracy.py --split unseen --families piano --trials 60
+```
+
+| | Guitar | Vocals | Piano |
+|---|---|---|---|
+| Clips / separate sources | 100 / 2 | 100 / 6 | 60 / 37 |
+| Old detector: every effect right, none extra | 20% | 19% | 28% |
+| Old detector: effects found | 46% | 44% | 45% |
+| Old detector: right when it names one | 46% | 44% | 45% |
+| **New detector**: every effect right, none extra | 48% | 47% | 60% |
+| **New detector**: effects found | 77% | 79% | 81% |
+| **New detector**: right when it names one | 92% | 91% | 89% |
+| Audio distance, dry clip to re-render | 2.57 to 0.40 dB | 3.05 to 0.46 dB | 2.55 to 0.26 dB |
+
+The old detector was told how many effects to name, because it cannot work that out. It has no
+shelves and no saturation.
+
+### By effect
+
+Found, out of the clips that used it, with false alarms after the plus sign.
+
+| Effect | Guitar | Vocals | Piano |
+|---|---|---|---|
+| highpass | 29 of 35 (+1) | 28 of 34 (+2) | 19 of 20 (+0) |
+| low_shelf | 11 of 25 (+4) | 11 of 24 (+1) | 13 of 17 (+2) |
+| peak_eq | 23 of 35 (+5) | 25 of 36 (+4) | 10 of 14 (+6) |
+| high_shelf | 19 of 24 (+8) | 20 of 31 (+8) | 7 of 14 (+3) |
+| lowpass | 10 of 15 (+1) | 12 of 14 (+1) | 4 of 8 (+0) |
+| compressor | 23 of 31 (+1) | 29 of 31 (+3) | 16 of 18 (+2) |
+| saturation | 16 of 17 (+0) | 18 of 18 (+0) | 13 of 13 (+0) |
+| distortion | 14 of 16 (+1) | 12 of 13 (+0) | 5 of 5 (+0) |
+| chorus | 11 of 15 (+0) | 12 of 17 (+0) | 2 of 4 (+0) |
+| phaser | 9 of 15 (+0) | 8 of 14 (+0) | 2 of 3 (+0) |
+| delay | 13 of 16 (+0) | 13 of 16 (+0) | 4 of 6 (+0) |
+| reverb | 39 of 39 (+0) | 37 of 37 (+0) | 23 of 24 (+2) |
+| gain | 10 of 11 (+0) | 8 of 11 (+3) | 7 of 8 (+0) |
+
+### Setting errors
+
+Same 0 to 1 scale as the compressor and reverb tables. A missed effect is scored as the
+training median, so misses count against the result. An asterisk means it was not shown to beat always answering the median.
+Only effects used in at least five clips are listed.
+
+| Setting | Guitar: median, detector | Vocals: median, detector | Piano: median, detector |
+|---|---|---|---|
+| highpass cutoff_frequency_hz | 0.279, 0.151 | 0.274, 0.170 | 0.295, 0.101 |
+| low_shelf cutoff_frequency_hz | 0.271, 0.225 * | 0.275, 0.250 * | 0.230, 0.153 * |
+| low_shelf gain_db | 0.318, 0.199 | 0.312, 0.226 | 0.269, 0.087 |
+| peak_eq cutoff_frequency_hz | 0.260, 0.119 | 0.262, 0.115 | 0.209, 0.118 |
+| peak_eq gain_db | 0.282, 0.127 | 0.283, 0.132 | 0.245, 0.123 |
+| peak_eq q | 0.276, 0.177 | 0.268, 0.189 | 0.268, 0.193 * |
+| high_shelf cutoff_frequency_hz | 0.200, 0.081 | 0.224, 0.120 | 0.209, 0.151 |
+| high_shelf gain_db | 0.348, 0.072 | 0.308, 0.099 | 0.333, 0.144 |
+| lowpass cutoff_frequency_hz | 0.247, 0.205 * | 0.230, 0.149 * | 0.251, 0.166 * |
+| compressor threshold_db | 0.193, 0.137 | 0.178, 0.107 | 0.149, 0.070 |
+| compressor ratio | 0.261, 0.183 | 0.252, 0.169 | 0.231, 0.138 |
+| compressor attack_ms | 0.267, 0.190 | 0.245, 0.145 | 0.255, 0.068 |
+| compressor release_ms | 0.275, 0.172 | 0.280, 0.200 | 0.251, 0.139 |
+| saturation drive_db | 0.236, 0.056 | 0.231, 0.033 | 0.294, 0.022 |
+| distortion drive_db | 0.219, 0.070 | 0.238, 0.077 | 0.134, 0.007 |
+| chorus rate_hz | 0.203, 0.069 | 0.204, 0.132 * | n/a |
+| chorus depth | 0.255, 0.064 | 0.265, 0.102 | n/a |
+| chorus mix | 0.219, 0.154 | 0.245, 0.174 * | n/a |
+| phaser rate_hz | 0.261, 0.223 * | 0.276, 0.165 | n/a |
+| phaser depth | 0.320, 0.248 * | 0.316, 0.167 | n/a |
+| phaser feedback | 0.263, 0.268 * | 0.258, 0.206 * | n/a |
+| phaser mix | 0.233, 0.206 * | 0.234, 0.260 * | n/a |
+| delay delay_seconds | 0.240, 0.080 | 0.240, 0.111 * | 0.218, 0.083 |
+| delay feedback | 0.219, 0.134 | 0.219, 0.145 | 0.289, 0.184 * |
+| delay mix | 0.259, 0.118 | 0.259, 0.162 | 0.254, 0.153 * |
+| reverb room_size | 0.250, 0.040 | 0.238, 0.046 | 0.286, 0.056 |
+| reverb damping | 0.225, 0.058 | 0.226, 0.090 | 0.265, 0.081 |
+| reverb wet_level | 0.256, 0.075 | 0.252, 0.084 | 0.191, 0.069 |
+| reverb dry_level | 0.200, 0.088 | 0.206, 0.086 | 0.260, 0.063 |
+| reverb width | 0.276, 0.020 | 0.282, 0.036 | 0.322, 0.042 |
+| gain gain_db | 0.288, 0.098 | 0.288, 0.109 | 0.335, 0.038 |
+
+Weak spots: low shelves are missed more often than not, phaser settings are mostly not
+recovered, and a high shelf is the most common false alarm. Several misses are effects too
+small to matter, such as a 1.1:1 compressor. The guitar numbers rest on two guitarists.
+
 ## RQ3 — Blind listening
 
 Protocol: see `listening_protocol()` / `outputs/listening/protocol.json` (MUSHRA-inspired). Human scores go here:

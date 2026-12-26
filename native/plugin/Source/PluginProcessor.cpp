@@ -44,6 +44,7 @@ juce::String chainIdToPreset(int choiceIndex)
     {
         case 1: return "waves";
         case 2: return "fabfilter";
+        case 3: return "auto";
         default: return "pedalboard";
     }
 }
@@ -73,7 +74,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MixingPluginDecoderProcessor
         juce::ParameterID { paramBudget, 1 },
         "Budget",
         juce::NormalisableRange<float>(8.0f, 4096.0f, 1.0f),
-        300.0f));
+        800.0f));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { paramOptimizer, 1 },
@@ -84,8 +85,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout MixingPluginDecoderProcessor
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { paramChain, 1 },
         "Chain",
-        juce::StringArray { "pedalboard", "waves", "fabfilter" },
-        0));
+        juce::StringArray { "pedalboard", "waves", "fabfilter", "auto" }, // append only: saved by index
+        3));
 
     return { params.begin(), params.end() };
 }
@@ -101,10 +102,10 @@ MixingPluginDecoderProcessor::MixingPluginDecoderProcessor()
 
     session_ = mpd::makeDemoSession();
     requestMeta_.optimizer = "cmaes";
-    requestMeta_.budget = 300;
+    requestMeta_.budget = 800;
     requestMeta_.embedding = "mel_stats";
     repoRoot_ = findRepoRoot();
-    applyChainPresetLocked("pedalboard");
+    applyChainPresetLocked("auto");
 }
 
 MixingPluginDecoderProcessor::~MixingPluginDecoderProcessor()
@@ -343,6 +344,8 @@ void MixingPluginDecoderProcessor::applyChainPresetLocked(const juce::String& pr
 
     appliedChainPreset_ = preset;
     session_.chain.clear();
+    if (presetName == "auto")
+        return; // an empty chain asks the bridge to detect the effects
     if (presetName == "waves")
     {
         // Placeholder ranges until VST3 param discovery fills the node.
@@ -381,6 +384,8 @@ void MixingPluginDecoderProcessor::setChainPreset(const juce::String& presetName
             index = 1;
         else if (presetName == "fabfilter")
             index = 2;
+        else if (presetName == "auto")
+            index = 3;
         p->setValueNotifyingHost(p->getNormalisableRange().convertTo0to1(static_cast<float>(index)));
     }
 
@@ -435,15 +440,20 @@ juce::String MixingPluginDecoderProcessor::exportLastResultJson() const
     juce::DynamicObject::Ptr root = new juce::DynamicObject();
     root->setProperty("ok", result.ok);
     root->setProperty("error", juce::String(result.error));
+    root->setProperty("summary", juce::String(result.summary));
     root->setProperty("best_loss", result.bestLoss);
     juce::Array<juce::var> rows;
     for (const auto& row : result.rows)
     {
         juce::DynamicObject::Ptr obj = new juce::DynamicObject();
         obj->setProperty("parameter", juce::String(row.parameterKey));
-        obj->setProperty("true_norm", row.trueNorm);
+        obj->setProperty("label", juce::String(row.label));
+        obj->setProperty("display", juce::String(row.display));
+        if (row.hasReference)
+            obj->setProperty("true_norm", row.trueNorm);
         obj->setProperty("estimated_norm", row.estimatedNorm);
-        obj->setProperty("abs_error", row.absError);
+        if (row.hasReference)
+            obj->setProperty("abs_error", row.absError);
         obj->setProperty("non_identifiable", row.nonIdentifiable);
         rows.add(juce::var(obj.get()));
     }
@@ -487,6 +497,8 @@ mpd::EstimationResult MixingPluginDecoderProcessor::runEstimationLocked(bool sim
     }
 
     mpd::EstimationResult result;
+    if (simulateOnly && req.session.chain.empty())
+        req.session.chain = mpd::makeDemoSession().chain;
     if (simulateOnly)
         result = mpd::EstimationBridge::simulateRandomEstimate(req.session);
     else

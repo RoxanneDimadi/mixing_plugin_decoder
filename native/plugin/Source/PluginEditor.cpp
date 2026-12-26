@@ -75,8 +75,10 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     chainBox_.addItem("Pedalboard (compressor + reverb)", 1);
     chainBox_.addItem("Waves (WAVES_VST3_PATH)", 2);
     chainBox_.addItem("FabFilter (FABFILTER_VST3_PATH)", 3);
+    chainBox_.addItem("Detect effects automatically", 4);
     chainBox_.setTitle("Plugin chain preset");
-    chainBox_.setTooltip("Pedalboard for tests; Waves/FabFilter paths come from env vars only.");
+    chainBox_.setTooltip("Detect finds EQ, compression, saturation, distortion, modulation, delay and reverb. "
+                         "The other choices fix the chain; Waves/FabFilter paths come from env vars only.");
     chainBox_.setWantsKeyboardFocus(true);
     addAndMakeVisible(chainBox_);
 
@@ -147,13 +149,13 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     // "Knob now" is where the knob stands, which is not the target's true setting.
     header.addColumn("Parameter", colParameter, 260);
     header.addColumn("Knob now", colTrue, 90);
-    header.addColumn("Estimated", colEstimated, 90);
+    header.addColumn("Estimated", colEstimated, 100);
     header.addColumn("Change", colError, 80);
     header.addColumn("Non-ID", colNonId, 70);
     resultsTable_.setHeaderHeight(24);
     resultsTable_.setRowHeight(22);
     resultsTable_.setTitle("Estimation results");
-    resultsTable_.setTooltip("Values are 0-1 positions within each knob's range.");
+    resultsTable_.setTooltip("Knob now and Change are 0-1 positions within each knob's range.");
     resultsTable_.setWantsKeyboardFocus(true);
     addAndMakeVisible(resultsTable_);
 
@@ -387,7 +389,14 @@ void MixingPluginDecoderEditor::buttonClicked(juce::Button* button)
 
     // Budget / optimizer / chain come from APVTS attachments; sync into session before job.
     const bool simulate = (button == &simulateButton_);
-    juce::ignoreUnused(simulate);
+    const auto session = processor_.getSession();
+    if (!simulate && chainBox_.getSelectedId() == 4
+        && (session.dryWavPath.empty() || session.targetWavPath.empty()))
+    {
+        statusLabel_.setText("Load a dry and a target WAV first", juce::dontSendNotification);
+        statusLabel_.setColour(juce::Label::textColourId, lookAndFeel_.getPalette().busy);
+        return;
+    }
     setBusy(true);
     const bool queued = processor_.queueEstimation(simulate, [this](mpd::EstimationResult result)
     {
@@ -400,7 +409,9 @@ void MixingPluginDecoderEditor::buttonClicked(juce::Button* button)
             statusLabel_.setColour(juce::Label::textColourId, lookAndFeel_.getPalette().danger);
         }
         else
-            statusLabel_.setText("Done - best_loss=" + juce::String(result.bestLoss, 4),
+            statusLabel_.setText(result.summary.empty()
+                                     ? "Done - best_loss=" + juce::String(result.bestLoss, 4)
+                                     : juce::String(result.summary),
                                  juce::dontSendNotification);
     });
     if (!queued)
@@ -493,10 +504,10 @@ void MixingPluginDecoderEditor::paintCell(juce::Graphics& g,
     juce::String text;
     switch (columnId)
     {
-        case colParameter: text = row.parameterKey; break;
-        case colTrue: text = juce::String(row.trueNorm, 4); break;
-        case colEstimated: text = juce::String(row.estimatedNorm, 4); break;
-        case colError: text = juce::String(row.absError, 4); break;
+        case colParameter: text = row.label.empty() ? row.parameterKey : row.label; break;
+        case colTrue: text = row.hasReference ? juce::String(row.trueNorm, 4) : juce::String("-"); break;
+        case colEstimated: text = row.display.empty() ? juce::String(row.estimatedNorm, 4) : juce::String(row.display); break;
+        case colError: text = row.hasReference ? juce::String(row.absError, 4) : juce::String("-"); break;
         case colNonId: text = row.nonIdentifiable ? "yes" : "no"; break;
         default: break;
     }

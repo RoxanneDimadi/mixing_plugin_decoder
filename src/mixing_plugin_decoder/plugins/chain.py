@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
+from itertools import groupby
 from typing import Any
 
 import numpy as np
@@ -10,6 +12,7 @@ from numpy.typing import NDArray
 from pedalboard import Pedalboard
 
 from mixing_plugin_decoder.plugins.pedalboard_effects import (
+    CUSTOM_EFFECTS,
     FIXED_PARAMS,
     LOG_SCALED_PARAMS,
     NON_IDENTIFIABLE_HINTS,
@@ -170,16 +173,17 @@ class PluginChain:
                     params[full] = float(np.clip(drawn, lo, hi))
         return params
 
-    def build_board(
+    def build_effects(
         self,
         params: dict[str, float] | None = None,
         *,
         allow_vst3: bool = False,
-        bypass: int | None = None,
-    ) -> Pedalboard:
-        board = Pedalboard()
+        bypass: int | Collection[int] | None = None,
+    ) -> list[Any]:
+        skipped = {bypass} if isinstance(bypass, int) else set(bypass or ())
+        board: list[Any] = []
         for i, plugin in enumerate(self.plugins):
-            if i == bypass:
+            if i in skipped:
                 continue
             source = plugin.source.lower().strip()
             if source != "pedalboard":
@@ -218,13 +222,19 @@ class PluginChain:
         params: dict[str, float] | None = None,
         *,
         allow_vst3: bool = False,
-        bypass: int | None = None,
+        bypass: int | Collection[int] | None = None,
     ) -> NDArray[np.float32]:
-        """Run the chain; ``bypass`` skips the plugin at that position."""
-        board = self.build_board(params, allow_vst3=allow_vst3, bypass=bypass)
-        mono_or_stereo = np.asarray(audio, dtype=np.float32)
-        processed = board(mono_or_stereo, sample_rate)
-        return np.asarray(processed, dtype=np.float32)
+        """Run the chain; ``bypass`` skips the plugin or plugins at those positions."""
+        effects = self.build_effects(params, allow_vst3=allow_vst3, bypass=bypass)
+        out = np.asarray(audio, dtype=np.float32)
+        custom = tuple(CUSTOM_EFFECTS.values())
+        for is_custom, run in groupby(effects, key=lambda e: isinstance(e, custom)):
+            if is_custom:
+                for effect in run:
+                    out = effect(out, sample_rate)
+            else:
+                out = Pedalboard(list(run))(out, sample_rate)
+        return np.array(out, dtype=np.float32)
 
 
 def chain_from_config(plugins_cfg: list[dict[str, Any]]) -> PluginChain:

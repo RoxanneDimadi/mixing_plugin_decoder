@@ -26,7 +26,8 @@ uv run pytest
 mise run quick        # synthetic ITO with pedalboard
 mise run e2e-smoke    # sync + tests + estimation + UI bridge dry-run
 mise run download-inventory   # print checkpoint/dataset sizes (no download)
-uv run python scripts/fetch_real_audio.py  # optional: real recordings to train on (~1 GB)
+uv run python scripts/fetch_real_audio.py  # training recordings (3.7 GB of downloads)
+uv run python scripts/train_detector.py    # checkpoints/detector.pt, finds the effects (about 30 min)
 mise run ensure-regressor     # train/save checkpoints/regressor.pt (about 10 min)
 mise run native-test  # Catch2 suite under native/core (no JUCE)
 # Plugin (needs network once for JUCE 8.0.6 FetchContent):
