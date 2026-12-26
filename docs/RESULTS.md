@@ -56,7 +56,7 @@ it has not been recovered. Measured 2026-12-26, 300 renders per search.
 | **mean** | 0.234 | 0.311 | 0.157 | **0.093** | |
 | audio distance, dB | 1.88 | 1.21 | 0.63 | **0.17** | |
 
-The gate currently **fails**, on one setting: compressor ratio on piano. The "beats the
+At the time of these tables the gate **failed** on one setting: compressor ratio on piano. The "beats the
 median" column needs the whole 95% interval of the improvement to be above zero, resampling
 whole sources.
 
@@ -64,6 +64,29 @@ The old version is commit `892abb6`, trained with its own script and run at the 
 default of 96 renders on the same clips, in mono as it did then. It scored worse than
 ignoring the audio. The new version uses 300 renders, so part of the gain may come from the
 longer search.
+
+### After adding guitar and singing to the training data
+
+The tables above predate that change. Retrained on 2026-12-26 with GuitarSet and VocalSet included,
+and scored on 60 clips per column. The held-out clips changed too, so the held-out column cannot be
+compared directly with the first table. The piano clips are the same.
+
+| Setting | Held-out: median, new version | Piano: median, new version |
+|---|---|---|
+| compressor threshold_db | 0.180, 0.097 | 0.178, 0.087 |
+| compressor ratio | 0.248, 0.236 * | 0.212, 0.170 * |
+| compressor attack_ms | 0.221, 0.158 | 0.203, 0.150 * |
+| compressor release_ms | 0.266, 0.175 | 0.246, 0.092 |
+| reverb room_size | 0.249, 0.031 | 0.262, 0.052 |
+| reverb damping | 0.211, 0.050 | 0.245, 0.095 |
+| reverb wet_level | 0.236, 0.043 | 0.222, 0.073 |
+| reverb dry_level | 0.227, 0.035 | 0.230, 0.053 |
+| reverb width | 0.225, 0.029 | 0.304, 0.072 |
+| **mean** | 0.229, **0.095** | 0.233, **0.094** |
+
+An asterisk means not shown to beat the median. The gate still **fails**, now on ratio in both
+columns and attack on piano. On piano the mean did not change in any meaningful way (0.093 before),
+so the extra data did not make this preset more accurate there.
 
 ## Finding the effects
 
