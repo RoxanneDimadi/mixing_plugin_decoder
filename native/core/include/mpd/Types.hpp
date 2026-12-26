@@ -70,7 +70,7 @@ struct EstimationRequest
 {
     SongSession session;
     std::string optimizer = "cmaes"; // cmaes | optuna | random
-    int budget = 300;
+    int budget = 800;
     std::string embedding = "mel_stats";
 };
 
@@ -81,12 +81,16 @@ struct ParameterEstimateRow
     double estimatedNorm = 0.0;
     double absError = 0.0;
     bool nonIdentifiable = false;
+    bool hasReference = true; // false when the chain was detected, so no knob exists yet
+    std::string label;        // "Compressor: ratio"; empty from older bridges
+    std::string display;      // estimate with its unit, "4.0:1"
 };
 
 struct EstimationResult
 {
     bool ok = false;
     std::string error;
+    std::string summary; // which effects were detected; empty for a chosen chain
     double bestLoss = 0.0;
     std::vector<ParameterEstimateRow> rows;
 };

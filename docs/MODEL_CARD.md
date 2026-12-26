@@ -27,6 +27,7 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 | Embeddings | mel-stats, AFx-Rep or CLAP; used when the target is a different performance, and to propose effects |
 | ITO | Black-box search minimizing the spectral difference between re-render and target |
 | Regressor | MLP mapping pair features to settings, stopped on validation sources |
+| Effect detector | Network over 632 pair measurements (`embeddings/strip_features.py`) that says which of 13 effects are on and where their knobs are; a search then tries doubtful effects on and off and fits missed EQ (`estimators/strip.py`) |
 | Warm-start | Regressor prediction seeds CMA-ES / Optuna / random (product default) |
 | Evaluation | RQ1 MAE + bootstrap CI; RQ2 MR-STFT / embedding / loudness; RQ3 listening protocol |
 | Protocols | `protocols/synthetic_smoke.csv` fixed offline lists |
@@ -81,7 +82,8 @@ See `docs/RESULTS.md` for the latest gate numbers. Product path = **CMA-ES + reg
 
 - AFx-Rep loads the Hugging Face Lightning encoder weights into a vendored Cnn14 (`embeddings/afx_cnn14.py`). Requires `checkpoints/afx_rep.pt` plus `checkpoints/config.yaml` (both from `download_assets.py --smoke`). Without them, FX-cue mel-stats is used.
 - A local `regressor.pt` (compressor+reverb pedalboard) can be trained via `mise run ensure-regressor` for fast direct estimates.
-- Empty chains can auto-propose likely pedalboard effects (`--propose-effects` / empty session chain).
+- An empty chain runs the effect detector. Without `checkpoints/detector.pt`, or when the target is not the dry file processed, it falls back to ranking single effects, which handles combinations poorly.
+- The detector assumes one signal order (filters and EQ, compressor, drive, modulation, delay, reverb) and at most one of each effect.
 - VST3 loading is host/OS dependent and unavailable in typical CI.
 - Compressor settings are recovered less well than reverb settings, and ratio on unfamiliar instruments is not reliably recovered (see `docs/RESULTS.md`).
 - Tested only on targets rendered with the same plugins, never on finished commercial mixes.

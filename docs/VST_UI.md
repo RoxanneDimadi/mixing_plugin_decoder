@@ -6,10 +6,10 @@ Editor layout preview (mock): [plugin-ui.md](plugin-ui.md).
 
 1. Load the **Mixer Decoder** VST3 in a DAW (or the JUCE Standalone build).
 2. Choose a **dry WAV** (unprocessed input song) and a **target WAV** (processed reference mix to match), with the buttons or by **drag-and-drop** (left half = dry, right half = target).
-3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
+3. Leave the chain on **Detect effects automatically**, or fix it: pedalboard (compressor + reverb), **Waves**, or **FabFilter**. Detection sends an empty chain to the bridge, which needs `checkpoints/detector.pt` (`scripts/train_detector.py`).
 4. Pick optimizer (`cmaes` / `optuna` / `random` / `regressor`) and embedding (`mel_stats` / `afx_rep` / `clap`).
 5. Run estimation via the Python ST-ITO bridge — queued on a **background ThreadPool job**.
-6. Compare **estimated** with **knob now** (the current knob position, not the true setting) in the results **table**; export JSON for offline review. Non-identifiable parameters are flagged.
+6. Compare **estimated**, in real units, with **knob now** (the current knob position, not the true setting; blank for detected effects) in the results **table**; export JSON for offline review. Non-identifiable parameters are flagged.
 
 The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does not touch disk or Python. Applying estimated settings into a live FX chain is future work.
 

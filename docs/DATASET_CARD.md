@@ -14,6 +14,8 @@ Recover mixer/plugin **parameters** for a chosen effect chain from dry→target 
 | Test tones (`make_synthetic_clip`) | Unit tests only | Generated in-repo | |
 | Groove drums, 9 drummers | Training and test | CC BY 4.0 | `scripts/fetch_real_audio.py` |
 | NSynth notes, assembled into phrases, 53 instruments (16 kHz) | Training and test | CC BY 4.0 | `scripts/fetch_real_audio.py` |
+| GuitarSet, 6 guitarists | Training and test | CC BY 4.0 | `scripts/fetch_real_audio.py` |
+| VocalSet, 20 singers | Training and test | CC BY 4.0 | `scripts/fetch_real_audio.py` |
 | MAESTRO piano, 60 compositions | Test only | CC BY-NC-SA 4.0 | `scripts/fetch_real_audio.py` |
 | Your own dry stems | Training and test | yours | `data/real_audio/<family>/<song>/*.wav` |
 | Free dry seeds (optional downloads) | Seed material for synthetic wet pairs | Per-URL terms | `scripts/download_assets.py` companions / local generate |
@@ -24,7 +26,7 @@ Nothing under `data/` or `checkpoints/` is committed.
 ## Labels / targets
 
 - Continuous native plugin parameters, also stored normalized to \([0,1]\) per `PluginChain.normalize`.
-- Chain composition is **user-selected** (ST-ITO assumption), not inferred as a classification label.
+- Chain composition: chosen by the user, or found by the effect detector, whose training examples label each of 13 effects as on or off (`data/strip.py`). An effect nobody could hear is labelled off.
 
 ## Splits
 
@@ -48,6 +50,8 @@ Nothing under `data/` or `checkpoints/` is committed.
 ## Limitations
 
 - Only 9 drummers, so drum results rest on few independent sources.
+- Only 6 guitarists, two of them in the test set.
+- VocalSet is unaccompanied, trained singing: scales, arpeggios and short excerpts.
 - NSynth has nothing above 8 kHz.
 - Mel-stats embeddings are a fallback when AFx-Rep is unavailable.
 - Licensed Waves/FabFilter material is local-only via `.env`.

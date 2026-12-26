@@ -14,6 +14,7 @@ def cmaes_minimize(
     budget: int = 64,
     seed: int = 0,
     x0: NDArray[np.floating] | None = None,
+    sigma0: float | None = None,
 ) -> tuple[NDArray[np.float64], float, list[float]]:
     """Minimize objective(x) for x in [0, 1]^dim using CMA-ES when available."""
     try:
@@ -32,7 +33,8 @@ def cmaes_minimize(
     if start.size != dim:
         raise ValueError(f"x0 size {start.size} != dim {dim}")
     # Tighter sigma when warm-started so search refines instead of wandering.
-    sigma0 = 0.12 if x0 is not None else 0.25
+    if sigma0 is None:
+        sigma0 = 0.12 if x0 is not None else 0.25
     opts = {
         "bounds": [0.0, 1.0],
         "maxfevals": budget,

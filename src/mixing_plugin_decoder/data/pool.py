@@ -87,6 +87,7 @@ def split_groups(
     *,
     val_size: float = 0.15,
     test_size: float = 0.2,
+    family_test_size: dict[str, float] | None = None,
     holdout_families: tuple[str, ...] = (),
     seed: int = 0,
 ) -> dict[str, list[SourceGroup]]:
@@ -94,6 +95,7 @@ def split_groups(
 
     ``holdout_families`` go entirely to ``unseen``: material of a kind the model never
     trains on, which is the closest stand-in for a user's own recording.
+    ``family_test_size`` overrides ``test_size`` for families with few groups.
     """
     out: dict[str, list[SourceGroup]] = {
         "train": [],
@@ -118,7 +120,8 @@ def split_groups(
             )
         members = [members[i] for i in rng.permutation(len(members))]
         has_official_test = any(g.family == family for g in out["test"])
-        n_test = 0 if has_official_test else max(1, round(len(members) * test_size))
+        share = (family_test_size or {}).get(family, test_size)
+        n_test = 0 if has_official_test else max(1, round(len(members) * share))
         n_val = max(1, round(len(members) * val_size))
         out["test"] += members[:n_test]
         out["val"] += members[n_test : n_test + n_val]

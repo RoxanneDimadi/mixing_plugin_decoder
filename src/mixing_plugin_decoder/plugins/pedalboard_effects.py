@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import numpy as np
+from numpy.typing import NDArray
 from pedalboard import (
     Chorus,
     Compressor,
@@ -11,7 +13,9 @@ from pedalboard import (
     Distortion,
     Gain,
     HighpassFilter,
+    HighShelfFilter,
     LowpassFilter,
+    LowShelfFilter,
     PeakFilter,
     Pedalboard,
     Phaser,
@@ -29,7 +33,37 @@ BUILTIN_EFFECTS: dict[str, type] = {
     "lowpass": LowpassFilter,
     "highpass": HighpassFilter,
     "peak_eq": PeakFilter,
+    "low_shelf": LowShelfFilter,
+    "high_shelf": HighShelfFilter,
 }
+
+
+class Saturation:
+    """Tube-style soft clipping: asymmetric, so it adds even harmonics.
+
+    Quiet passages keep their level and only peaks are rounded off. Pedalboard's
+    ``Distortion`` is a symmetric tanh (odd harmonics) that also gets louder with drive.
+    """
+
+    BIAS = 0.5
+
+    def __init__(self, drive_db: float = 12.0) -> None:
+        self.drive_db = float(drive_db)
+
+    def __call__(
+        self, audio: NDArray[np.floating], sample_rate: float
+    ) -> NDArray[np.float32]:
+        gain = 10 ** (self.drive_db / 20)
+        rest = np.tanh(self.BIAS)
+        x = np.asarray(audio, dtype=np.float32)
+        y = (np.tanh(gain * x + self.BIAS) - rest) / (gain * (1 - rest**2))
+        # Asymmetry leaves an offset, which real units block at the output.
+        return HighpassFilter(10.0)(y.astype(np.float32), sample_rate)
+
+
+# Effects pedalboard does not ship. They cannot join a ``Pedalboard``, so the chain
+# runs them between boards.
+CUSTOM_EFFECTS: dict[str, type] = {"saturation": Saturation}
 
 # Parameters that cannot be read from audio even in principle, so they are not scored.
 # Everything else is scored: a parameter that is merely hard to recover is an estimator
@@ -62,12 +96,13 @@ LOG_SCALED_PARAMS: set[str] = {
 def build_pedalboard_effect(name: str, params: dict[str, Any] | None = None) -> Any:
     """Instantiate a pedalboard built-in by short name."""
     key = name.lower().strip()
-    if key not in BUILTIN_EFFECTS:
+    effects = {**BUILTIN_EFFECTS, **CUSTOM_EFFECTS}
+    if key not in effects:
         raise KeyError(
             f"Unknown pedalboard effect {name!r}. "
-            f"Known: {sorted(BUILTIN_EFFECTS)}"
+            f"Known: {sorted(effects)}"
         )
-    cls = BUILTIN_EFFECTS[key]
+    cls = effects[key]
     return cls(**(params or {}))
 
 
@@ -91,6 +126,15 @@ def default_param_ranges(name: str) -> dict[str, tuple[float, float]]:
             "freeze_mode": (0.0, 1.0),
         },
         "distortion": {"drive_db": (0.0, 40.0)},
+        "saturation": {"drive_db": (0.0, 36.0)},
+        "low_shelf": {
+            "cutoff_frequency_hz": (40.0, 800.0),
+            "gain_db": (-12.0, 12.0),
+        },
+        "high_shelf": {
+            "cutoff_frequency_hz": (1000.0, 16000.0),
+            "gain_db": (-12.0, 12.0),
+        },
         "delay": {
             "delay_seconds": (0.0, 1.0),
             "feedback": (0.0, 0.95),

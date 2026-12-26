@@ -37,6 +37,7 @@ def load_splits(
         real + synthetic_groups(int(data.get("synthetic_groups", 200)), seed),
         val_size=float(data.get("val_size", 0.15)),
         test_size=float(data.get("test_size", 0.2)),
+        family_test_size=data.get("family_test_size"),
         holdout_families=tuple(data.get("holdout_families") or ()),
         seed=seed,
     )

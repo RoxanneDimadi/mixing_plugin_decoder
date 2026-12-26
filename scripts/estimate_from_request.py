@@ -18,7 +18,9 @@ from mixing_plugin_decoder.config import (  # noqa: E402
     get_fabfilter_vst3_path,
     get_waves_vst3_path,
     load_env,
+    load_yaml,
 )
+from mixing_plugin_decoder.data.strip import strip_from_config  # noqa: E402
 from mixing_plugin_decoder.data.synthetic import make_music_clip  # noqa: E402
 from mixing_plugin_decoder.embeddings.base import get_embedding_backend  # noqa: E402
 from mixing_plugin_decoder.estimators.ito import (  # noqa: E402
@@ -33,15 +35,26 @@ from mixing_plugin_decoder.estimators.propose import (  # noqa: E402
 )
 from mixing_plugin_decoder.estimators.recording_pair import (  # noqa: E402
     MODEL_SAMPLE_RATE,
+    RecordingPair,
     load_stereo,
     prepare_pair,
 )
+from mixing_plugin_decoder.estimators.strip import (  # noqa: E402
+    StripSearch,
+    estimate_strip,
+)
+from mixing_plugin_decoder.estimators.strip_model import StripModel  # noqa: E402
 from mixing_plugin_decoder.estimators.warmstart import (  # noqa: E402
     load_for_chain,
     predict_params,
 )
 from mixing_plugin_decoder.evaluation.identifiable import filter_identifiable  # noqa: E402
 from mixing_plugin_decoder.plugins.chain import PluginChain, PluginSpec  # noqa: E402
+from mixing_plugin_decoder.plugins.labels import (  # noqa: E402
+    effect_label,
+    format_value,
+    param_label,
+)
 
 
 def _load_wav(path: Path | None) -> np.ndarray:
@@ -142,6 +155,82 @@ def _chain_from_session(
     return PluginChain(specs), vendor_fallbacks
 
 
+def _add_labels(rows: list[dict], params: dict[str, float]) -> list[dict]:
+    for row in rows:
+        _, effect, key = row["parameter"].split(":", 2)
+        row["label"] = param_label(effect, key)
+        row["display"] = format_value(key, params[row["parameter"]])
+    return rows
+
+
+def _detect(pair: RecordingPair, req: dict, checkpoint: Path) -> dict:
+    """Find the effects as well as their settings; the user named no chain."""
+    strip = strip_from_config(load_yaml(ROOT / "configs" / "strip.yaml"))
+    model = StripModel.load(checkpoint, strip)
+    direct = str(req.get("optimizer") or "").lower() == "regressor"
+    found = estimate_strip(
+        pair.dry,
+        pair.target,
+        strip,
+        model,
+        pair.sample_rate,
+        pair.warmup,
+        StripSearch(budget=0 if direct else int(req.get("budget") or 800)),
+    )
+    chain, params = found.as_chain(strip)
+    skipped = set(chain.fixed_params())
+    normal = dict(zip(chain.param_names(), chain.normalize(params), strict=True))
+    rows = [
+        {
+            "parameter": name,
+            "estimated_norm": float(normal[name]),
+            "non_identifiable": False,
+            "has_reference": False,
+        }
+        for name in chain.param_names()
+        if name not in skipped
+    ]
+    names = [p.name for p in chain.plugins]
+    notes = ["effects detected from the audio"]
+    if pair.lag:
+        notes.append(f"target shifted by {pair.lag} samples to line up with dry")
+    if not pair.stereo_target and "reverb" in names:
+        notes.append("mono target: reverb width and wet level cannot be told apart")
+    return {
+        "ok": True,
+        "error": "",
+        "best_loss": found.loss,
+        "untouched_loss": found.untouched_loss,
+        "summary": "Found: " + ", ".join(effect_label(n) for n in names)
+        if names
+        else "No effects found",
+        "rows": _add_labels(rows, params),
+        "identifiable_count": len(rows),
+        "non_identifiable": [],
+        "vendor_fallbacks": [],
+        "effect_proposals": [
+            {
+                "effect": name,
+                "score": chance,
+                "used": i in found.active,
+            }
+            for i, (name, chance) in enumerate(found.probability.items())
+        ],
+        "truth_known": False,
+        "aligned": True,
+        "notes": "; ".join(notes),
+        "embedding_fallback": None,
+    }
+
+
+def _write(output_json: str, payload: dict) -> int:
+    out = Path(output_json)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     load_env()
     parser = argparse.ArgumentParser()
@@ -161,6 +250,11 @@ def main(argv: list[str] | None = None) -> int:
         "--regressor-checkpoint",
         default=None,
         help="Override path to regressor.pt (default: $MPD_CHECKPOINT_ROOT/regressor.pt).",
+    )
+    parser.add_argument(
+        "--detector-checkpoint",
+        default=None,
+        help="Override path to detector.pt, used when the request names no chain.",
     )
     args = parser.parse_args(argv)
 
@@ -183,6 +277,26 @@ def main(argv: list[str] | None = None) -> int:
         return _fail(args.output_json, f"could not read audio: {exc}")
     if min(x.shape[-1] for x in (dry, target) if x is not None) < 1024:
         return _fail(args.output_json, "audio is too short to analyse")
+
+    detector_problem = ""
+    if target is not None and not chain_cfg:
+        detector = Path(
+            args.detector_checkpoint or get_checkpoint_root() / "detector.pt"
+        )
+        detector = detector if detector.is_absolute() else ROOT / detector
+        whole = prepare_pair(dry, target, sr)
+        if not whole.aligned:
+            detector_problem = "the target does not follow the dry recording"
+        elif not detector.exists():
+            detector_problem = (
+                f"no detector at {detector}; run: "
+                "uv run python scripts/train_detector.py"
+            )
+        else:
+            try:
+                return _write(args.output_json, _detect(whole, req, detector))
+            except ValueError as exc:  # checkpoint from another version
+                detector_problem = str(exc)
 
     embedder = _build_embedder(str(req.get("embedding") or "mel_stats"))
     proposals_payload = None
@@ -234,6 +348,8 @@ def main(argv: list[str] | None = None) -> int:
 
     pair = prepare_pair(dry, target, sr)
     notes: list[str] = []
+    if detector_problem:
+        notes.append(f"rough effect guess only ({detector_problem})")
     optimizer = str(req.get("optimizer") or "cmaes").lower().strip()
     regressor_ckpt = Path(
         args.regressor_checkpoint
@@ -309,7 +425,7 @@ def main(argv: list[str] | None = None) -> int:
         "ok": True,
         "error": "",
         "best_loss": best_loss,
-        "rows": rows,
+        "rows": _add_labels(rows, {**reference, **best_params}),
         "identifiable_count": len(identifiable),
         "non_identifiable": [r["parameter"] for r in skipped],
         "vendor_fallbacks": vendor_fallbacks,
@@ -319,11 +435,7 @@ def main(argv: list[str] | None = None) -> int:
         "notes": "; ".join(notes),
         "embedding_fallback": getattr(embedder, "_using_fallback", None),
     }
-    out = Path(args.output_json)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    print(f"wrote {out}")
-    return 0
+    return _write(args.output_json, payload)
 
 
 if __name__ == "__main__":

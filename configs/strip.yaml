@@ -1,0 +1,43 @@
+# Effect detector: finds which of these effects are on, and their settings.
+sample_rate: 44100
+seed: 0
+model:
+  hidden: 1024
+  lr: 0.001
+  epochs: 45
+  dropout: 0.4
+# Signal order. `probability` is how often training examples use the effect.
+# Effects that share a `slot` are alternatives: at most one of them is on.
+chain:
+  - {name: highpass, probability: 0.35, param_ranges: {cutoff_frequency_hz: [30, 800]}}
+  - {name: low_shelf, probability: 0.3, param_ranges: {cutoff_frequency_hz: [60, 500], gain_db: [-12, 12]}}
+  - {name: peak_eq, probability: 0.5, param_ranges: {cutoff_frequency_hz: [150, 8000], gain_db: [-12, 12], q: [0.4, 6]}}
+  - {name: high_shelf, probability: 0.35, param_ranges: {cutoff_frequency_hz: [1500, 12000], gain_db: [-12, 12]}}
+  - {name: lowpass, probability: 0.2, param_ranges: {cutoff_frequency_hz: [1000, 16000]}}
+  - {name: compressor, probability: 0.5}
+  - {name: saturation, probability: 0.22, slot: drive, param_ranges: {drive_db: [3, 36]}}
+  - {name: distortion, probability: 0.22, slot: drive, param_ranges: {drive_db: [3, 40]}}
+  - {name: chorus, probability: 0.12, slot: modulation, param_ranges: {rate_hz: [0.2, 5], depth: [0.1, 1], mix: [0.1, 1]}}
+  - {name: phaser, probability: 0.12, slot: modulation, param_ranges: {rate_hz: [0.2, 5], depth: [0.1, 1], feedback: [0, 0.9], mix: [0.1, 1]}}
+  - {name: delay, probability: 0.2, param_ranges: {delay_seconds: [0.05, 0.8], feedback: [0, 0.8], mix: [0.05, 0.7]}}
+  # The reverb's own dry and wet levels already set the output level, so a separate
+  # gain could not be told apart from them.
+  - {name: reverb, probability: 0.45, slot: output}
+  - {name: gain, probability: 0.2, slot: output, param_ranges: {gain_db: [-18, 18]}}
+data:
+  audio_dir: data/real_audio
+  use_musdb: true
+  synthetic_groups: 200
+  holdout_families: [piano]
+  val_size: 0.15
+  test_size: 0.2
+  # Six guitarists: train on three, stop on one, test on two.
+  family_test_size: {guitar: 0.34, vocals: 0.3}
+  clip_seconds: 4.0
+  warmup_seconds: 1.0
+  single_effect_share: 0.15
+  untouched_share: 0.05
+  n_train: 40000
+  n_val: 2000
+  n_test: 1500
+output_dir: outputs/detector
