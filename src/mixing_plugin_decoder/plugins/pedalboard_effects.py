@@ -31,12 +31,31 @@ BUILTIN_EFFECTS: dict[str, type] = {
     "peak_eq": PeakFilter,
 }
 
-# Parameters that often have little/no audible effect for short dry clips.
-# Excluded from RQ1 failure tallies / accuracy gates.
+# Parameters that cannot be read from audio even in principle, so they are not scored.
+# Everything else is scored: a parameter that is merely hard to recover is an estimator
+# failure, and hiding it here would hide the failure. Keep in sync with
+# native/core/include/mpd/NonIdentifiable.hpp.
 NON_IDENTIFIABLE_HINTS: dict[str, set[str]] = {
-    "reverb": {"freeze_mode", "width", "damping"},
-    "delay": {"feedback"},  # may be weak on short clips; flagged for review
-    "compressor": {"attack_ms", "release_ms"},  # weak on short synthetic clips
+    "reverb": {"freeze_mode"},  # on/off switch, pinned off (see FIXED_PARAMS)
+}
+
+# Parameters held at one value when sampling training data and when searching.
+# freeze_mode >= 0.5 freezes the reverb tank, after which room_size, damping,
+# wet_level and width no longer do anything. Sampling it uniformly spoils half the data.
+FIXED_PARAMS: dict[str, dict[str, float]] = {
+    "reverb": {"freeze_mode": 0.0},
+}
+
+# Parameters whose audible effect follows ratios rather than differences. They are
+# sampled, searched and scored on a log axis: 1 ms -> 10 ms of attack matters as much
+# as 10 ms -> 100 ms, while a linear axis puts 90% of the samples above 10 ms.
+LOG_SCALED_PARAMS: set[str] = {
+    "ratio",
+    "attack_ms",
+    "release_ms",
+    "cutoff_frequency_hz",
+    "rate_hz",
+    "q",
 }
 
 

@@ -10,6 +10,8 @@ from numpy.typing import NDArray
 from pedalboard import Pedalboard
 
 from mixing_plugin_decoder.plugins.pedalboard_effects import (
+    FIXED_PARAMS,
+    LOG_SCALED_PARAMS,
     NON_IDENTIFIABLE_HINTS,
     build_pedalboard_effect,
     default_param_ranges,
@@ -48,7 +50,7 @@ class PluginChain:
         return names
 
     def non_identifiable_params(self) -> list[str]:
-        """Parameters that often cannot be identified from audio alone."""
+        """Parameters that cannot be identified from audio, so are not scored."""
         flagged: list[str] = []
         for i, plugin in enumerate(self.plugins):
             hints = NON_IDENTIFIABLE_HINTS.get(plugin.name.lower(), set())
@@ -87,18 +89,98 @@ class PluginChain:
                 idx += 1
         return out
 
-    def sample_random_params(self, rng: np.random.Generator) -> dict[str, float]:
-        z = rng.random(self.vector_size())
-        return self.denormalize(z)
+    def _axes(self) -> list[tuple[str, str, str, float, float]]:
+        """(full name, plugin, key, low, high) for every parameter, in vector order."""
+        return [
+            (f"{i}:{plugin.name}:{key}", plugin.name.lower(), key, lo, hi)
+            for i, plugin in enumerate(self.plugins)
+            for key, (lo, hi) in plugin.resolved_ranges().items()
+        ]
+
+    def fixed_params(self) -> dict[str, float]:
+        """Parameters pinned to one value (never sampled or searched)."""
+        return {
+            full: FIXED_PARAMS[plugin][key]
+            for full, plugin, key, _, _ in self._axes()
+            if key in FIXED_PARAMS.get(plugin, {})
+        }
+
+    def free_param_names(self) -> list[str]:
+        fixed = self.fixed_params()
+        return [name for name in self.param_names() if name not in fixed]
+
+    def to_search(self, params: dict[str, float]) -> NDArray[np.float64]:
+        """Native values -> unit vector over the free parameters.
+
+        Unlike ``normalize`` (the linear 0-1 scale the VST protocol uses), this skips
+        fixed parameters and puts ratio-like ones on a log axis.
+        """
+        fixed = self.fixed_params()
+        out = []
+        for full, _, key, lo, hi in self._axes():
+            if full in fixed:
+                continue
+            value = float(np.clip(params.get(full, lo), lo, hi))
+            if hi == lo:
+                out.append(0.0)
+            elif key in LOG_SCALED_PARAMS and lo > 0:
+                out.append(float(np.log(value / lo) / np.log(hi / lo)))
+            else:
+                out.append((value - lo) / (hi - lo))
+        return np.asarray(out, dtype=np.float64)
+
+    def from_search(self, vector: NDArray[np.floating]) -> dict[str, float]:
+        """Inverse of ``to_search``; fixed parameters take their pinned value."""
+        vec = np.clip(np.asarray(vector, dtype=np.float64).ravel(), 0.0, 1.0)
+        fixed = self.fixed_params()
+        if vec.size != len(self.param_names()) - len(fixed):
+            raise ValueError(
+                f"Expected {len(self.free_param_names())} free parameters, got {vec.size}"
+            )
+        values = iter(vec)
+        out: dict[str, float] = {}
+        for full, _, key, lo, hi in self._axes():
+            if full in fixed:
+                out[full] = fixed[full]
+                continue
+            x = float(next(values))
+            if key in LOG_SCALED_PARAMS and lo > 0:
+                out[full] = float(lo * (hi / lo) ** x)
+            else:
+                out[full] = lo + x * (hi - lo)
+        return out
+
+    def sample_random_params(
+        self,
+        rng: np.random.Generator,
+        dry: NDArray[np.floating] | None = None,
+    ) -> dict[str, float]:
+        """Draw settings uniformly on the search axes, with fixed parameters pinned.
+
+        With ``dry``, compressor thresholds are drawn 3-30 dB below that clip's peak.
+        An absolute draw often lands above the signal, where the compressor does
+        nothing and its other settings cannot be learned or scored.
+        """
+        params = self.from_search(rng.random(len(self.free_param_names())))
+        if dry is not None:
+            peak_db = 20 * np.log10(max(float(np.max(np.abs(dry))), 1e-6))
+            for full, _, key, lo, hi in self._axes():
+                if key == "threshold_db":
+                    drawn = peak_db - rng.uniform(3.0, 30.0)
+                    params[full] = float(np.clip(drawn, lo, hi))
+        return params
 
     def build_board(
         self,
         params: dict[str, float] | None = None,
         *,
         allow_vst3: bool = False,
+        bypass: int | None = None,
     ) -> Pedalboard:
         board = Pedalboard()
         for i, plugin in enumerate(self.plugins):
+            if i == bypass:
+                continue
             source = plugin.source.lower().strip()
             if source != "pedalboard":
                 if not allow_vst3:
@@ -136,8 +218,10 @@ class PluginChain:
         params: dict[str, float] | None = None,
         *,
         allow_vst3: bool = False,
+        bypass: int | None = None,
     ) -> NDArray[np.float32]:
-        board = self.build_board(params, allow_vst3=allow_vst3)
+        """Run the chain; ``bypass`` skips the plugin at that position."""
+        board = self.build_board(params, allow_vst3=allow_vst3, bypass=bypass)
         mono_or_stereo = np.asarray(audio, dtype=np.float32)
         processed = board(mono_or_stereo, sample_rate)
         return np.asarray(processed, dtype=np.float32)

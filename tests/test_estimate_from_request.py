@@ -21,7 +21,7 @@ def _write_silent_wav(path: Path, sr: int = 44100, seconds: float = 0.25) -> Non
     sf.write(str(path), audio, sr)
 
 
-def _run_bridge(tmp_path: Path, request: dict) -> dict:
+def _run_bridge(tmp_path: Path, request: dict, *extra: str) -> dict:
     req_path = tmp_path / "request.json"
     out_path = tmp_path / "result.json"
     req_path.write_text(json.dumps(request), encoding="utf-8")
@@ -33,6 +33,7 @@ def _run_bridge(tmp_path: Path, request: dict) -> dict:
             str(req_path),
             "--output-json",
             str(out_path),
+            *extra,
         ],
         cwd=str(ROOT),
         capture_output=True,
@@ -134,17 +135,22 @@ def test_estimate_from_request_vendor_source_falls_back(tmp_path: Path) -> None:
 
 
 def test_estimate_from_request_regressor_optimizer(tmp_path: Path) -> None:
-    ckpt = ROOT / "checkpoints" / "regressor.pt"
-    if not ckpt.exists():
-        subprocess.run(
-            [
-                sys.executable,
-                str(ROOT / "scripts" / "download_assets.py"),
-                "--ensure-regressor",
-            ],
-            cwd=str(ROOT),
-            check=True,
-        )
+    ckpt = tmp_path / "regressor.pt"
+    subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "train_regressor.py"),
+            "--synthetic-only",
+            "--examples",
+            "100",
+            "--epochs",
+            "3",
+            "--checkpoint",
+            str(ckpt),
+        ],
+        cwd=str(ROOT),
+        check=True,
+    )
     dry = tmp_path / "dry.wav"
     target = tmp_path / "target.wav"
     _write_silent_wav(dry)
@@ -200,6 +206,8 @@ def test_estimate_from_request_regressor_optimizer(tmp_path: Path) -> None:
                 ],
             },
         },
+        "--regressor-checkpoint",
+        str(ckpt),
     )
     assert payload["ok"] is True
     assert "regressor" in payload.get("notes", "").lower()
@@ -235,3 +243,32 @@ def test_estimate_from_request_windows_unicode_path_in_json(tmp_path: Path) -> N
         },
     )
     assert payload["ok"] is True
+
+
+def test_missing_file_is_an_error_not_stand_in_audio(tmp_path: Path) -> None:
+    req, out = tmp_path / "request.json", tmp_path / "result.json"
+    session = {"dry_wav": str(tmp_path / "nope.wav"), "target_wav": "", "chain": []}
+    req.write_text(json.dumps({"session": session}), encoding="utf-8")
+    cmd = [sys.executable, str(SCRIPT), "--request-json", str(req)]
+    proc = subprocess.run([*cmd, "--output-json", str(out)], check=False)
+    assert proc.returncode == 1
+    payload = json.loads(out.read_text(encoding="utf-8"))
+    assert payload["ok"] is False and "not found" in payload["error"]
+
+
+def test_knob_positions_are_not_reported_as_truth(tmp_path: Path) -> None:
+    dry = tmp_path / "dry.wav"
+    _write_silent_wav(dry)
+    gain = {"id": "gain_db", "min": -24.0, "max": 24.0, "value": 3.0}
+    request = {
+        "optimizer": "random",
+        "budget": 4,
+        "session": {
+            "dry_wav": str(dry),
+            "target_wav": str(dry),
+            "chain": [{"name": "gain", "source": "pedalboard", "parameters": [gain]}],
+        },
+    }
+    payload = _run_bridge(tmp_path, request)
+    assert payload["truth_known"] is False
+    assert "knob positions" in payload["notes"]

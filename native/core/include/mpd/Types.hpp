@@ -70,7 +70,7 @@ struct EstimationRequest
 {
     SongSession session;
     std::string optimizer = "cmaes"; // cmaes | optuna | random
-    int budget = 64;
+    int budget = 300;
     std::string embedding = "mel_stats";
 };
 

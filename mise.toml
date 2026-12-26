@@ -84,8 +84,12 @@ run = "uv run python scripts/download_assets.py --with-clap"
 description = "Train/save local pedalboard parameter regressor into checkpoints/"
 run = "uv run python scripts/download_assets.py --ensure-regressor"
 
+[tasks.fetch-audio]
+description = "Fetch real dry recordings for training (~1 GB)"
+run = "uv run python scripts/fetch_real_audio.py"
+
 [tasks.accuracy-check]
-description = "Held-out synthetic accuracy gate (warm-started CMA-ES vs random)"
+description = "Held-out accuracy gate (every setting vs always answering the median)"
 run = "uv run python scripts/accuracy_check.py --force-train"
 
 [tasks.repro-check]

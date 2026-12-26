@@ -69,7 +69,12 @@ def propose_effects(
             chain,
             embedder,
             sample_rate,
-            ITOConfig(optimizer="random", budget=budget_per_effect, seed=seed + i),
+            ITOConfig(
+                optimizer="random",
+                budget=budget_per_effect,
+                seed=seed + i,
+                objective="embedding",
+            ),
         )
         # Higher score = larger reduction vs leaving the dry clip unchanged.
         score = float(baseline_loss - result.best_loss)

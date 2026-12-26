@@ -9,7 +9,7 @@ Inspired by [VoxEffects](https://github.com/nii-yamagishilab/VoxEffects) determi
 3. **Create/load model** — `mise run ensure-regressor` → `checkpoints/regressor.pt`.
 4. **Song-based splits** — never random row splits (`src/mixing_plugin_decoder/data/splits.py`).
 5. **Seeded estimation** — ITO / regressor configs take an explicit `seed`.
-6. **Baseline gate** — `scripts/accuracy_check.py` must beat weak random on audio match.
+6. **Baseline gate** — `scripts/accuracy_check.py` must beat always answering the training median, setting by setting.
 7. **Protocol files** — evaluate against `protocols/*.csv` when running batch eval.
 8. **Determinism smoke** — `scripts/check_reproducibility.py` (same seed → same param digests).
 
@@ -20,7 +20,7 @@ uv sync --all-extras
 uv run ruff check .
 uv run pytest
 uv run python scripts/check_reproducibility.py
-uv run python scripts/accuracy_check.py --trials 8
+uv run python scripts/accuracy_check.py
 uv run python scripts/run_optim.py path/to/dry.wav --target path/to/wet.wav --budget 64
 ```
 

@@ -167,7 +167,7 @@ def _extract_encoder_state(checkpoint: object) -> dict:
         # Already encoder-only keys
         return {k: v for k, v in raw.items() if not k.startswith("model.")}
     if isinstance(checkpoint, dict) and all(
-        isinstance(k, str) for k in checkpoint.keys()
+        isinstance(k, str) for k in checkpoint
     ):
         # Plain state_dict; strip optional encoder. prefix.
         if any(k.startswith("encoder.") for k in checkpoint):

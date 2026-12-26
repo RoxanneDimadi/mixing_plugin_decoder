@@ -11,9 +11,9 @@ import soundfile as sf
 from numpy.typing import NDArray
 
 from mixing_plugin_decoder.data.aalto import discover_aalto_pairs
-from mixing_plugin_decoder.data.musdb import discover_musdb
+from mixing_plugin_decoder.data.musdb import STEM_NAMES, discover_musdb
 from mixing_plugin_decoder.data.quality import run_data_quality_checks
-from mixing_plugin_decoder.data.synthetic import make_synthetic_clip
+from mixing_plugin_decoder.data.synthetic import make_music_clip
 from mixing_plugin_decoder.plugins.chain import PluginChain, chain_from_config
 
 
@@ -25,7 +25,7 @@ def render_pair(
     rng: np.random.Generator | None = None,
 ) -> tuple[NDArray[np.float32], dict[str, float]]:
     rng = rng or np.random.default_rng()
-    true_params = params if params is not None else chain.sample_random_params(rng)
+    true_params = params if params is not None else chain.sample_random_params(rng, dry)
     wet = chain.render(dry, sample_rate=sample_rate, params=true_params)
     return wet, true_params
 
@@ -86,14 +86,11 @@ def render_synthetic_dataset(
     """In-memory metadata table for synthetic pairs (audio kept out of git)."""
     rng = np.random.default_rng(seed)
     rows: list[dict[str, Any]] = []
-    for song in song_ids:
+    for song_i, song in enumerate(song_ids):
+        group_seed = seed * 1_000_003 + song_i
         for clip_i in range(clips_per_song):
-            dry = make_synthetic_clip(
-                seconds=seconds,
-                sample_rate=sample_rate,
-                kind="mix",
-                freq_hz=float(rng.uniform(220, 880)),
-                seed=int(rng.integers(0, 1_000_000)),
+            dry = make_music_clip(
+                group_seed, int(rng.integers(1 << 31)), seconds, sample_rate
             )
             wet, params = render_pair(dry, chain, sample_rate, rng=rng)
             rows.append(
@@ -119,12 +116,17 @@ def render_musdb_dataset(
     seconds: float = 4.0,
     sample_rate: int = 44100,
     seed: int = 0,
-    stem: str = "mixture",
+    stem: str = "stems",
     splits: tuple[str, ...] = ("train", "test"),
     limit_songs: int | None = None,
     write_audio_dir: str | Path | None = None,
 ) -> pd.DataFrame:
-    """Render pedalboard FX onto MUSDB mixtures; optionally write WAV pairs."""
+    """Render pedalboard FX onto MUSDB audio; optionally write WAV pairs.
+
+    ``stem="stems"`` cycles through the isolated drums, bass, other and vocals. A
+    ``mixture`` already carries the mix engineer's compression and reverb, so it is
+    not a dry signal.
+    """
     tracks = discover_musdb(data_root, splits=splits)
     if limit_songs is not None:
         tracks = tracks[:limit_songs]
@@ -136,17 +138,15 @@ def render_musdb_dataset(
     rows: list[dict[str, Any]] = []
     for track in tracks:
         info_sr = sample_rate
-        # Probe duration via a short load of the full stem header.
-        full, native_sr = track.load(stem, mono=True, target_sr=sample_rate)
-        n = full.shape[-1]
-        max_start = max(0, n - int(seconds * sample_rate))
         for clip_i in range(clips_per_song):
-            start = float(rng.uniform(0, max_start / sample_rate)) if max_start > 0 else 0.0
+            source = STEM_NAMES[1 + clip_i % 4] if stem == "stems" else stem
+            duration = float(sf.info(str(track.stem_path(source))).duration)
+            start = float(rng.uniform(0, max(0.0, duration - seconds)))
             dry, info_sr = track.load(
-                stem,
+                source,
                 start_sec=start,
                 duration_sec=seconds,
-                mono=True,
+                mono=False,
                 target_sr=sample_rate,
             )
             wet, params = render_pair(dry, chain, info_sr, rng=rng)
@@ -200,14 +200,14 @@ def render_aalto_dataset(
 
     rows: list[dict[str, Any]] = []
     for pair in pairs:
-        dry, sr = pair.load_dry(mono=True, target_sr=sample_rate)
+        dry, sr = pair.load_dry(mono=False, target_sr=sample_rate)
         if apply_chain:
             if chain is None:
                 raise ValueError("apply_chain=True requires a PluginChain")
             wet, params = render_pair(dry, chain, sr, rng=rng)
             used_chain, used_params = chain, params
         else:
-            wet, _ = pair.load_wet(mono=True, target_sr=sample_rate)
+            wet, _ = pair.load_wet(mono=False, target_sr=sample_rate)
             # Align lengths if needed.
             n = min(dry.shape[-1], wet.shape[-1])
             dry = dry[..., :n]

@@ -7,7 +7,7 @@ data:
   manifest: data/manifests/renders.csv
   renders_dir: data/renders
   songs_glob: raw/musdb18hq/train/*/
-  musdb_stem: mixture
+  musdb_stem: stems  # isolated dry stems; a mixture is already processed
   clips_per_song: 4
   clip_seconds: 4.0
   test_size: 0.2

@@ -58,8 +58,8 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
     embeddingBox_.setSelectedId(1);
     addAndMakeVisible(embeddingBox_);
 
-    budgetSlider_.setRange(8, 256, 1);
-    budgetSlider_.setValue(96);
+    budgetSlider_.setRange(8, 1000, 1);
+    budgetSlider_.setValue(300);
     budgetSlider_.setTextBoxStyle(juce::Slider::TextBoxRight, false, 60, 22);
     budgetSlider_.setSliderStyle(juce::Slider::LinearHorizontal);
     budgetSlider_.setTextValueSuffix(" evals");
@@ -82,9 +82,9 @@ MixingPluginDecoderEditor::MixingPluginDecoderEditor(MixingPluginDecoderProcesso
 
     resultsTable_.setColour(juce::ListBox::backgroundColourId, juce::Colour(0xff1a1f2b));
     resultsTable_.getHeader().addColumn("Parameter", colParameter, 260);
-    resultsTable_.getHeader().addColumn("True", colTrue, 90);
+    resultsTable_.getHeader().addColumn("Knob now", colTrue, 90);
     resultsTable_.getHeader().addColumn("Estimated", colEstimated, 90);
-    resultsTable_.getHeader().addColumn("|Err|", colError, 80);
+    resultsTable_.getHeader().addColumn("Change", colError, 80);
     resultsTable_.getHeader().addColumn("Non-ID", colNonId, 70);
     resultsTable_.setHeaderHeight(24);
     resultsTable_.setRowHeight(22);

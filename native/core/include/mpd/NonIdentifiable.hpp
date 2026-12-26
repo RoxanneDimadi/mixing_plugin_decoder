@@ -8,13 +8,12 @@
 
 namespace mpd {
 
-/** Parameters that often cannot be recovered from audio alone (not scored as failures). */
+/** Parameters that cannot be recovered from audio (not scored as failures).
+    Keep in sync with NON_IDENTIFIABLE_HINTS in plugins/pedalboard_effects.py. */
 inline const std::unordered_map<std::string, std::unordered_set<std::string>>& nonIdentifiableHints()
 {
     static const std::unordered_map<std::string, std::unordered_set<std::string>> hints = {
-        { "reverb", { "freeze_mode", "freeze", "width", "damping" } },
-        { "delay", { "feedback" } },
-        { "compressor", { "attack_ms", "release_ms" } },
+        { "reverb", { "freeze_mode", "freeze" } },
     };
     return hints;
 }

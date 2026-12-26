@@ -10,10 +10,12 @@ from numpy.typing import NDArray
 
 from mixing_plugin_decoder.embeddings.base import EmbeddingBackend, pairwise_distance
 from mixing_plugin_decoder.estimators.cmaes import cmaes_minimize
+from mixing_plugin_decoder.estimators.objective import SpectralMatch
 from mixing_plugin_decoder.estimators.optuna_tpe import optuna_minimize
 from mixing_plugin_decoder.plugins.chain import PluginChain
 
 OptimizerName = Literal["cmaes", "optuna", "random"]
+ObjectiveName = Literal["spectral", "embedding"]
 
 
 @dataclass
@@ -22,8 +24,12 @@ class ITOConfig:
     budget: int = 64
     metric: str = "l2"
     seed: int = 0
-    # Optional normalized warm-start in [0, 1]^dim (e.g. regressor prediction).
+    # Optional warm start on the linear 0-1 scale of ``PluginChain.normalize``.
     x0: NDArray[np.floating] | None = None
+    # "spectral" when the target is the dry clip processed (aligned in time),
+    # "embedding" when it is other material whose style should be matched.
+    objective: ObjectiveName = "spectral"
+    warmup: int = 0  # leading samples to render but not compare
 
 
 @dataclass
@@ -38,17 +44,27 @@ class ITOResult:
 
 def _objective_factory(
     dry: NDArray[np.floating],
-    target_emb: NDArray[np.floating],
+    target: NDArray[np.floating],
     chain: PluginChain,
     embedder: EmbeddingBackend,
     sample_rate: int,
-    metric: str,
+    cfg: ITOConfig,
 ):
+    if cfg.objective == "spectral":
+        distance = SpectralMatch(target, warmup=cfg.warmup).distance
+    elif cfg.objective == "embedding":
+        target_emb = embedder.embed(target[..., cfg.warmup :], sample_rate)
+
+        def distance(audio: NDArray[np.floating]) -> float:
+            emb = embedder.embed(audio[..., cfg.warmup :], sample_rate)
+            return pairwise_distance(emb, target_emb, metric=cfg.metric)
+
+    else:
+        raise ValueError(f"Unknown objective {cfg.objective!r}")
+
     def objective(vector: NDArray[np.floating]) -> float:
-        params = chain.denormalize(vector)
-        rendered = chain.render(dry, sample_rate=sample_rate, params=params)
-        emb = embedder.embed(rendered, sample_rate)
-        return pairwise_distance(emb, target_emb, metric=metric)
+        params = chain.from_search(vector)
+        return distance(chain.render(dry, sample_rate=sample_rate, params=params))
 
     return objective
 
@@ -61,14 +77,14 @@ def run_ito(
     sample_rate: int,
     config: ITOConfig | None = None,
 ) -> ITOResult:
-    """Gradient-free search minimizing embedding distance to the target."""
+    """Gradient-free search for the settings whose re-render best matches the target."""
     cfg = config or ITOConfig()
-    target_emb = embedder.embed(target, sample_rate)
-    objective = _objective_factory(
-        dry, target_emb, chain, embedder, sample_rate, cfg.metric
-    )
-    dim = chain.vector_size()
-    x0 = cfg.x0
+    if cfg.objective == "spectral":
+        n = min(dry.shape[-1], target.shape[-1])
+        dry, target = dry[..., :n], target[..., :n]
+    objective = _objective_factory(dry, target, chain, embedder, sample_rate, cfg)
+    dim = len(chain.free_param_names())
+    x0 = None if cfg.x0 is None else chain.to_search(chain.denormalize(cfg.x0))
 
     if cfg.optimizer == "cmaes":
         best_vec, best_loss, history = cmaes_minimize(
@@ -87,9 +103,10 @@ def run_ito(
     else:
         raise ValueError(f"Unknown optimizer {cfg.optimizer!r}")
 
+    best_params = chain.from_search(best_vec)
     return ITOResult(
-        best_params=chain.denormalize(best_vec),
-        best_vector=np.asarray(best_vec, dtype=np.float64),
+        best_params=best_params,
+        best_vector=chain.normalize(best_params),
         best_loss=float(best_loss),
         history=history,
         optimizer=cfg.optimizer,
@@ -102,7 +119,7 @@ def compare_true_vs_estimated(
     true_params: dict[str, float],
     estimated_params: dict[str, float],
 ) -> list[dict[str, Any]]:
-    """Side-by-side true vs estimated settings on the normalized 0–1 scale."""
+    """Side-by-side true vs estimated settings on the linear normalized 0–1 scale."""
     true_v = chain.normalize(true_params)
     est_v = chain.normalize(estimated_params)
     rows = []
@@ -118,3 +135,13 @@ def compare_true_vs_estimated(
             }
         )
     return rows
+
+
+def search_errors(
+    chain: PluginChain,
+    true_params: dict[str, float],
+    estimated_params: dict[str, float],
+) -> dict[str, float]:
+    """Absolute error per free parameter, on the scale used for training and scoring."""
+    error = np.abs(chain.to_search(true_params) - chain.to_search(estimated_params))
+    return dict(zip(chain.free_param_names(), map(float, error), strict=True))

@@ -7,7 +7,7 @@
 3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
 4. Pick optimizer (`cmaes` / `optuna` / `random` / `regressor`) and embedding (`mel_stats` / `afx_rep` / `clap`).
 5. Run estimation via the Python ST-ITO bridge — queued on a **background ThreadPool job**.
-6. Inspect **true vs estimated** in the results **table**; export JSON for offline review. Non-identifiable parameters are flagged.
+6. Compare **estimated** with **knob now** (the current knob position, not the true setting) in the results **table**; export JSON for offline review. Non-identifiable parameters are flagged.
 
 The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does not touch disk or Python. Applying estimated settings into a live FX chain is future work.
 
@@ -75,7 +75,7 @@ Method follows **ST-ITO** (Steinmetz et al., 2024):
 - Search plugin parameters (CMA-ES / TPE) to minimize embedding distance between re-rendered dry audio and the target.
 - AFx-Rep is the preferred embedding once checkpoints are downloaded; mel-stats/CLAP are baselines.
 - Pedalboard loads VST3 via vendor path for non-differentiable plugins.
-- Parameters with no audible effect are marked non-identifiable and excluded from failure tallies.
+- The reverb's freeze switch is marked non-identifiable. It is assumed to be off.
 - Train/test splits are **song-based** in the research pipeline (never plain random row splits).
 
 References:

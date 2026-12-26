@@ -19,42 +19,51 @@ from mixing_plugin_decoder.config import (  # noqa: E402
     get_waves_vst3_path,
     load_env,
 )
-from mixing_plugin_decoder.data.synthetic import make_synthetic_clip  # noqa: E402
+from mixing_plugin_decoder.data.synthetic import make_music_clip  # noqa: E402
 from mixing_plugin_decoder.embeddings.base import get_embedding_backend  # noqa: E402
 from mixing_plugin_decoder.estimators.ito import (  # noqa: E402
     ITOConfig,
     compare_true_vs_estimated,
     run_ito,
 )
+from mixing_plugin_decoder.estimators.objective import SpectralMatch  # noqa: E402
 from mixing_plugin_decoder.estimators.propose import (  # noqa: E402
     proposals_to_chain,
     propose_effects,
 )
-from mixing_plugin_decoder.estimators.regressor import (  # noqa: E402
-    ParameterRegressor,
-    pair_feature,
+from mixing_plugin_decoder.estimators.recording_pair import (  # noqa: E402
+    MODEL_SAMPLE_RATE,
+    load_stereo,
+    prepare_pair,
+)
+from mixing_plugin_decoder.estimators.warmstart import (  # noqa: E402
+    load_for_chain,
+    predict_params,
 )
 from mixing_plugin_decoder.evaluation.identifiable import filter_identifiable  # noqa: E402
 from mixing_plugin_decoder.plugins.chain import PluginChain, PluginSpec  # noqa: E402
 
 
-def _load_wav_mono(path: Path, fallback_sr: int = 44100) -> tuple[np.ndarray, int]:
-    try:
-        import soundfile as sf
+def _load_wav(path: Path | None) -> np.ndarray:
+    """Stereo audio at the model's rate; a synthetic clip when no file was chosen."""
+    if path is None:
+        return make_music_clip(0, 0, seconds=5.0, sample_rate=MODEL_SAMPLE_RATE)
+    return load_stereo(path)
 
-        audio, sr = sf.read(str(path), always_2d=False)
-        audio = np.asarray(audio, dtype=np.float32)
-        if audio.ndim > 1:
-            audio = np.mean(audio, axis=-1)
-        return audio, int(sr)
-    except Exception:
-        # Offline / missing file: synthetic fallback so the bridge stays testable.
-        return (
-            make_synthetic_clip(
-                seconds=0.5, sample_rate=fallback_sr, kind="mix", seed=0
-            ),
-            fallback_sr,
-        )
+
+def _fail(output_json: str, message: str) -> int:
+    payload = {
+        "ok": False,
+        "error": message,
+        "rows": [],
+        "identifiable_count": 0,
+        "non_identifiable": [],
+    }
+    out = Path(output_json)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(message, file=sys.stderr)
+    return 1
 
 
 def _build_embedder(name: str):
@@ -133,45 +142,6 @@ def _chain_from_session(
     return PluginChain(specs), vendor_fallbacks
 
 
-def _run_regressor(
-    dry: np.ndarray,
-    target: np.ndarray,
-    chain: PluginChain,
-    embedder,
-    sample_rate: int,
-    checkpoint: Path,
-) -> tuple[dict[str, float], float]:
-    model = ParameterRegressor.load(checkpoint)
-    feat = pair_feature(
-        embedder.embed(dry, sample_rate),
-        embedder.embed(target, sample_rate),
-    )
-    # Feature dim / out dim must match the trained compressor+reverb baseline.
-    expected_in = int(model.n_in)
-    expected_out = int(model.n_out)
-    if feat.shape[0] != expected_in:
-        raise ValueError(
-            f"Regressor expects feature dim {expected_in}, got {feat.shape[0]}. "
-            "Retrain with matching embedding backend."
-        )
-    if chain.vector_size() != expected_out:
-        raise ValueError(
-            f"Regressor was trained for {expected_out} params "
-            f"({model.meta.get('param_names')}), but chain has {chain.vector_size()}. "
-            "Use the pedalboard compressor+reverb preset or retrain."
-        )
-    pred = model.predict(feat[None, :])[0]
-    best_params = chain.denormalize(pred)
-    rendered = chain.render(dry, sample_rate, best_params)
-    from mixing_plugin_decoder.embeddings.base import pairwise_distance
-
-    loss = pairwise_distance(
-        embedder.embed(rendered, sample_rate),
-        embedder.embed(target, sample_rate),
-    )
-    return best_params, float(loss)
-
-
 def main(argv: list[str] | None = None) -> int:
     load_env()
     parser = argparse.ArgumentParser()
@@ -197,19 +167,31 @@ def main(argv: list[str] | None = None) -> int:
     req = json.loads(Path(args.request_json).read_text(encoding="utf-8"))
     session = req.get("session") or {}
     chain_cfg = list(session.get("chain") or [])
-    sr = int(session.get("sample_rate") or 44100)
-    dry_path = Path(str(session.get("dry_wav") or ""))
-    target_path = Path(str(session.get("target_wav") or ""))
-    dry, sr_dry = _load_wav_mono(dry_path, sr)
-    target, sr_tgt = _load_wav_mono(target_path, sr)
-    sr = sr_dry or sr_tgt or sr
+    paths: dict[str, Path | None] = {}
+    for key in ("dry_wav", "target_wav"):
+        raw = str(session.get(key) or "").strip()
+        paths[key] = Path(raw) if raw else None
+        # An unreadable path must stop here: estimating on stand-in audio would return
+        # settings that have nothing to do with the user's recording.
+        if raw and not Path(raw).is_file():
+            return _fail(args.output_json, f"{key} not found: {raw}")
+    sr = MODEL_SAMPLE_RATE
+    try:
+        dry = _load_wav(paths["dry_wav"])
+        target = _load_wav(paths["target_wav"]) if paths["target_wav"] else None
+    except Exception as exc:  # noqa: BLE001 - report any decoder error to the UI
+        return _fail(args.output_json, f"could not read audio: {exc}")
+    if min(x.shape[-1] for x in (dry, target) if x is not None) < 1024:
+        return _fail(args.output_json, "audio is too short to analyse")
 
     embedder = _build_embedder(str(req.get("embedding") or "mel_stats"))
     proposals_payload = None
-    if (not chain_cfg) or args.propose_effects:
+    if target is None and not chain_cfg:
+        chain, vendor_fallbacks = _chain_from_session([], allow_vst3=False)
+    elif (not chain_cfg) or args.propose_effects:
         proposals = propose_effects(
             dry,
-            target,
+            target if target is not None else dry,
             embedder,
             sr,
             top_k=int(req.get("propose_top_k") or 2),
@@ -236,18 +218,22 @@ def main(argv: list[str] | None = None) -> int:
             chain_cfg, allow_vst3=args.allow_vst3
         )
 
-    rng = np.random.default_rng(0)
-    true = chain.sample_random_params(rng)
-    if not target_path.exists():
-        target = chain.render(dry, sr, true)
+    # Only a demo run (no target file) knows the real settings. Otherwise the reference
+    # column holds the knob positions the plugin sent, which are not the answer.
+    truth_known = target is None
+    if target is None:
+        reference = chain.sample_random_params(np.random.default_rng(0), dry)
+        target = chain.render(dry, sr, reference)
     else:
-        true = {}
-        for i, item in enumerate(chain_cfg):
-            for p in item.get("parameters") or []:
-                true[f"{i}:{item['name']}:{p['id']}"] = float(p.get("value", 0.0))
-        if not true:
-            true = chain.sample_random_params(rng)
+        reference = {}
+        for name in chain.param_names():
+            index, _, key = name.split(":", 2)
+            sent = chain.plugins[int(index)].params
+            lo, hi = chain.plugins[int(index)].resolved_ranges()[key]
+            reference[name] = float(sent.get(key, (lo + hi) / 2))
 
+    pair = prepare_pair(dry, target, sr)
+    notes: list[str] = []
     optimizer = str(req.get("optimizer") or "cmaes").lower().strip()
     regressor_ckpt = Path(
         args.regressor_checkpoint
@@ -256,71 +242,68 @@ def main(argv: list[str] | None = None) -> int:
     if not regressor_ckpt.is_absolute():
         regressor_ckpt = ROOT / regressor_ckpt
 
-    warm_start = None
-    warm_notes = ""
-    if regressor_ckpt.exists() and chain.vector_size() > 0:
+    predicted = None
+    problem = ""
+    if not pair.aligned:
+        problem = "the target does not follow the dry recording"
+    elif not regressor_ckpt.exists():
+        problem = (
+            f"no checkpoint at {regressor_ckpt}; run: "
+            "uv run python scripts/download_assets.py --ensure-regressor"
+        )
+    else:
         try:
-            model = ParameterRegressor.load(regressor_ckpt)
-            if int(model.n_out) == chain.vector_size():
-                feat = pair_feature(
-                    embedder.embed(dry, sr),
-                    embedder.embed(target, sr),
-                )
-                if feat.shape[0] == int(model.n_in):
-                    warm_start = model.predict(feat[None, :])[0]
-                    warm_notes = "regressor warm-start"
-        except Exception as exc:  # noqa: BLE001 - warm-start is best-effort
-            warm_notes = f"regressor warm-start skipped ({exc})"
+            model = load_for_chain(regressor_ckpt, chain)
+            predicted = predict_params(
+                model, chain, pair.dry, pair.target, sr, pair.warmup
+            )
+        except Exception as exc:  # noqa: BLE001 - the search can run without it
+            problem = str(exc)
 
     if optimizer == "regressor":
-        if not regressor_ckpt.exists():
-            payload = {
-                "ok": False,
-                "error": (
-                    f"Regressor checkpoint missing at {regressor_ckpt}. "
-                    "Run: uv run python scripts/download_assets.py --ensure-regressor"
-                ),
-                "rows": [],
-                "identifiable_count": 0,
-                "non_identifiable": [],
-            }
-            out = Path(args.output_json)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-            return 1
-        best_params, best_loss = _run_regressor(
-            dry, target, chain, embedder, sr, regressor_ckpt
-        )
-        rows = compare_true_vs_estimated(chain, true, best_params)
-        identifiable, skipped = filter_identifiable(rows, chain)
-        notes = "regressor direct estimate"
+        if predicted is None:
+            return _fail(args.output_json, f"regressor unavailable: {problem}")
+        best_params = predicted
+        rendered = chain.render(pair.dry, sr, best_params)
+        best_loss = SpectralMatch(pair.target, warmup=pair.warmup).distance(rendered)
+        notes.append("regressor direct estimate")
     else:
-        ito_optimizer = optimizer if optimizer in {"cmaes", "optuna", "random"} else "cmaes"
+        known = {"cmaes", "optuna", "random"}
         ito = run_ito(
-            dry,
-            target,
+            pair.dry,
+            pair.target,
             chain,
             embedder,
             sr,
             ITOConfig(
-                optimizer=ito_optimizer,  # type: ignore[arg-type]
-                budget=int(req.get("budget") or 96),
+                optimizer=optimizer if optimizer in known else "cmaes",  # type: ignore[arg-type]
+                budget=int(req.get("budget") or 300),
                 seed=0,
-                x0=warm_start,
+                x0=None if predicted is None else chain.normalize(predicted),
+                objective="spectral" if pair.aligned else "embedding",
+                warmup=pair.warmup,
             ),
         )
-        best_loss = ito.best_loss
-        rows = compare_true_vs_estimated(chain, true, ito.best_params)
-        identifiable, skipped = filter_identifiable(rows, chain)
-        notes = (
+        best_params, best_loss = ito.best_params, ito.best_loss
+        if predicted is not None:
+            notes.append("regressor warm-start")
+        elif chain.free_param_names():
+            notes.append(f"no regressor warm-start ({problem})")
+
+    rows = compare_true_vs_estimated(chain, reference, best_params)
+    identifiable, skipped = filter_identifiable(rows, chain)
+    if vendor_fallbacks:
+        notes.append(
             "Waves/FabFilter slots were replaced with pedalboard gain for dry-run"
-            if vendor_fallbacks
-            else "pedalboard-only chain"
         )
-        if args.allow_vst3 and not vendor_fallbacks:
-            notes = "VST3 allowed when .env paths resolve"
-        if warm_notes:
-            notes = f"{notes}; {warm_notes}"
+    if pair.aligned and pair.lag:
+        notes.append(f"target shifted by {pair.lag} samples to line up with dry")
+    if not pair.aligned:
+        notes.append("matched overall sound only, so settings are a rough guess")
+    if not pair.stereo_target and any(n.endswith(":width") for n in reference):
+        notes.append("mono target: reverb width and wet level cannot be told apart")
+    if not truth_known:
+        notes.append("reference column shows current knob positions, not true settings")
 
     payload = {
         "ok": True,
@@ -331,7 +314,9 @@ def main(argv: list[str] | None = None) -> int:
         "non_identifiable": [r["parameter"] for r in skipped],
         "vendor_fallbacks": vendor_fallbacks,
         "effect_proposals": proposals_payload,
-        "notes": notes,
+        "truth_known": truth_known,
+        "aligned": pair.aligned,
+        "notes": "; ".join(notes),
         "embedding_fallback": getattr(embedder, "_using_fallback", None),
     }
     out = Path(args.output_json)
