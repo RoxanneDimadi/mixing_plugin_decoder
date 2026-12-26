@@ -9,6 +9,15 @@ namespace
 {
 juce::File findRepoRoot()
 {
+    // Prefer explicit env so an installed VST3 can still find the Python bridge.
+    if (auto fromEnv = mpd::repoRootFromEnv())
+    {
+        juce::File envRoot(fromEnv->string());
+        if (envRoot.getChildFile("pyproject.toml").existsAsFile()
+            && envRoot.getChildFile("scripts").isDirectory())
+            return envRoot;
+    }
+
     auto dir = juce::File::getCurrentWorkingDirectory();
     for (int i = 0; i < 8; ++i)
     {
@@ -45,6 +54,7 @@ juce::String optimizerIdToName(int choiceIndex)
     {
         case 1: return "optuna";
         case 2: return "random";
+        case 3: return "regressor";
         default: return "cmaes";
     }
 }
@@ -63,12 +73,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout MixingPluginDecoderProcessor
         juce::ParameterID { paramBudget, 1 },
         "Budget",
         juce::NormalisableRange<float>(8.0f, 4096.0f, 1.0f),
-        64.0f));
+        300.0f));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
         juce::ParameterID { paramOptimizer, 1 },
         "Optimizer",
-        juce::StringArray { "cmaes", "optuna", "random" },
+        juce::StringArray { "cmaes", "optuna", "random", "regressor" },
         0));
 
     params.push_back(std::make_unique<juce::AudioParameterChoice>(
@@ -91,7 +101,7 @@ MixingPluginDecoderProcessor::MixingPluginDecoderProcessor()
 
     session_ = mpd::makeDemoSession();
     requestMeta_.optimizer = "cmaes";
-    requestMeta_.budget = 64;
+    requestMeta_.budget = 300;
     requestMeta_.embedding = "mel_stats";
     repoRoot_ = findRepoRoot();
     applyChainPresetLocked("pedalboard");
@@ -265,6 +275,8 @@ void MixingPluginDecoderProcessor::setStateInformation(const void* data, int siz
                 index = 1;
             else if (req.optimizer == "random")
                 index = 2;
+            else if (req.optimizer == "regressor")
+                index = 3;
             p->setValueNotifyingHost(p->convertTo0to1(static_cast<float>(index)));
         }
 
@@ -333,7 +345,9 @@ void MixingPluginDecoderProcessor::applyChainPresetLocked(const juce::String& pr
     session_.chain.clear();
     if (presetName == "waves")
     {
-        mpd::PluginNode node;
+        // Placeholder ranges until VST3 param discovery fills the node.
+        // Keeps the results table / bridge usable when .env points at a plugin.
+        auto node = mpd::makePedalboardNode("compressor");
         node.name = "waves_plugin";
         node.source = mpd::PluginSource::Waves;
         if (auto resolved = mpd::resolveVendorVst3("waves"); resolved.ok)
@@ -342,7 +356,7 @@ void MixingPluginDecoderProcessor::applyChainPresetLocked(const juce::String& pr
     }
     else if (presetName == "fabfilter")
     {
-        mpd::PluginNode node;
+        auto node = mpd::makePedalboardNode("peak_eq");
         node.name = "fabfilter_plugin";
         node.source = mpd::PluginSource::FabFilter;
         if (auto resolved = mpd::resolveVendorVst3("fabfilter"); resolved.ok)
@@ -383,11 +397,25 @@ void MixingPluginDecoderProcessor::setOptimizer(const juce::String& optimizer)
             index = 1;
         else if (optimizer == "random")
             index = 2;
+        else if (optimizer == "regressor")
+            index = 3;
         p->setValueNotifyingHost(p->getNormalisableRange().convertTo0to1(static_cast<float>(index)));
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
     requestMeta_.optimizer = optimizer.toStdString();
+}
+
+void MixingPluginDecoderProcessor::setEmbedding(const juce::String& embedding)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    requestMeta_.embedding = embedding.toStdString();
+}
+
+juce::String MixingPluginDecoderProcessor::getEmbedding() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return requestMeta_.embedding;
 }
 
 void MixingPluginDecoderProcessor::setBudget(int budget)
@@ -398,6 +426,29 @@ void MixingPluginDecoderProcessor::setBudget(int budget)
 
     std::lock_guard<std::mutex> lock(mutex_);
     requestMeta_.budget = clamped;
+}
+
+juce::String MixingPluginDecoderProcessor::exportLastResultJson() const
+{
+    // Mirror scripts/estimate_from_request.py payload fields used by the bridge.
+    auto result = getLastResult();
+    juce::DynamicObject::Ptr root = new juce::DynamicObject();
+    root->setProperty("ok", result.ok);
+    root->setProperty("error", juce::String(result.error));
+    root->setProperty("best_loss", result.bestLoss);
+    juce::Array<juce::var> rows;
+    for (const auto& row : result.rows)
+    {
+        juce::DynamicObject::Ptr obj = new juce::DynamicObject();
+        obj->setProperty("parameter", juce::String(row.parameterKey));
+        obj->setProperty("true_norm", row.trueNorm);
+        obj->setProperty("estimated_norm", row.estimatedNorm);
+        obj->setProperty("abs_error", row.absError);
+        obj->setProperty("non_identifiable", row.nonIdentifiable);
+        rows.add(juce::var(obj.get()));
+    }
+    root->setProperty("rows", juce::var(rows));
+    return juce::JSON::toString(juce::var(root.get()), true);
 }
 
 void MixingPluginDecoderProcessor::applyResultToSession(const mpd::EstimationResult& result)

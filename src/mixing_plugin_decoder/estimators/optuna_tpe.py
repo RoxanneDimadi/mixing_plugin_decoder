@@ -13,13 +13,14 @@ def optuna_minimize(
     dim: int,
     budget: int = 64,
     seed: int = 0,
+    x0: NDArray[np.floating] | None = None,
 ) -> tuple[NDArray[np.float64], float, list[float]]:
     try:
         import optuna
     except ImportError:
         from mixing_plugin_decoder.estimators.random_search import random_search
 
-        return random_search(objective, dim=dim, budget=budget, seed=seed)
+        return random_search(objective, dim=dim, budget=budget, seed=seed, x0=x0)
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
     history: list[float] = []
@@ -35,6 +36,11 @@ def optuna_minimize(
 
     sampler = optuna.samplers.TPESampler(seed=seed)
     study = optuna.create_study(direction="minimize", sampler=sampler)
+    if x0 is not None:
+        start = np.clip(np.asarray(x0, dtype=np.float64).ravel(), 0.0, 1.0)
+        if start.size != dim:
+            raise ValueError(f"x0 size {start.size} != dim {dim}")
+        study.enqueue_trial({f"x{i}": float(start[i]) for i in range(dim)})
     study.optimize(_trial, n_trials=budget)
     best = np.asarray(
         [study.best_params[f"x{i}"] for i in range(dim)], dtype=np.float64

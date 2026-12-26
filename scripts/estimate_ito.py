@@ -14,14 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from mixing_plugin_decoder.config import load_yaml  # noqa: E402
-from mixing_plugin_decoder.data.synthetic import make_synthetic_clip  # noqa: E402
+from mixing_plugin_decoder.data.synthetic import make_music_clip  # noqa: E402
+from mixing_plugin_decoder.data.training import default_chain  # noqa: E402
 from mixing_plugin_decoder.embeddings.base import get_embedding_backend  # noqa: E402
 from mixing_plugin_decoder.estimators.ito import (  # noqa: E402
     ITOConfig,
     compare_true_vs_estimated,
     run_ito,
 )
-from mixing_plugin_decoder.plugins.chain import chain_from_config  # noqa: E402
 
 
 def main() -> int:
@@ -29,13 +29,11 @@ def main() -> int:
     parser.add_argument("--config", default="configs/ito.yaml")
     args = parser.parse_args()
     cfg = load_yaml(args.config)
-    plugins_path = cfg.get("plugins_config", "configs/plugins_pedalboard.yaml")
-    plugins = load_yaml(plugins_path)["plugins"][:2]
-    chain = chain_from_config(plugins)
+    chain = default_chain()
     sr = int(cfg.get("sample_rate", 44100))
-    dry = make_synthetic_clip(seconds=0.5, sample_rate=sr, kind="mix", seed=0)
+    dry = make_music_clip(0, 0, seconds=4.0, sample_rate=sr)
     rng = np.random.default_rng(int(cfg.get("seed", 0)))
-    true = chain.sample_random_params(rng)
+    true = chain.sample_random_params(rng, dry)
     target = chain.render(dry, sr, true)
     embedder = get_embedding_backend(cfg.get("embedding", {}).get("name", "mel_stats"))
     result = run_ito(

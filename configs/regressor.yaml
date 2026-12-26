@@ -1,14 +1,26 @@
-# Direct regressor training config.
+# Direct regressor training config (compressor + reverb).
 sample_rate: 44100
 seed: 0
-embedding:
-  name: mel_stats
 model:
-  hidden: 128
+  hidden: 512
   lr: 0.001
-  epochs: 20
+  epochs: 120
+  dropout: 0.1
 data:
-  manifest: data/manifests/renders.csv
-  song_column: song_id
+  # Real dry recordings laid out as <audio_dir>/<family>/<group>/*.wav. Create it with
+  # scripts/fetch_real_audio.py, or drop your own dry stems in. MUSDB18-HQ stems under
+  # MPD_DATA_ROOT are added when present. Synthetic music is always mixed in, and is the
+  # only source when neither exists.
+  audio_dir: data/real_audio
+  use_musdb: true
+  synthetic_groups: 200
+  # Families kept out of training altogether, to test on unfamiliar material.
+  holdout_families: [piano]
+  val_size: 0.15
   test_size: 0.2
+  clip_seconds: 4.0
+  warmup_seconds: 1.0
+  n_train: 12000
+  n_val: 1000
+  n_test: 600
 output_dir: outputs/regressor

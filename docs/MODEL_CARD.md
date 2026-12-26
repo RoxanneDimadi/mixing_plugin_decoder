@@ -23,20 +23,41 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 | Component | Description |
 |-----------|-------------|
 | Plugin chain | Ordered list of pedalboard built-ins or VST3 instances from `.env` paths |
-| Embeddings | AFx-Rep (primary, checkpoint optional), CLAP (optional), mel-stats (always-on baseline) |
-| ITO | Black-box search minimizing embedding distance between re-render and target |
-| Regressor | Small MLP / ridge mapping concatenated dry/target features to normalized params |
+| Pair features | 286 measurements of what changed between dry and target (`embeddings/paired.py`); the regressor's input |
+| Embeddings | mel-stats, AFx-Rep or CLAP; used when the target is a different performance, and to propose effects |
+| ITO | Black-box search minimizing the spectral difference between re-render and target |
+| Regressor | MLP mapping pair features to settings, stopped on validation sources |
+| Warm-start | Regressor prediction seeds CMA-ES / Optuna / random (product default) |
 | Evaluation | RQ1 MAE + bootstrap CI; RQ2 MR-STFT / embedding / loudness; RQ3 listening protocol |
+| Protocols | `protocols/synthetic_smoke.csv` fixed offline lists |
+
+## Training command (regressor baseline)
+
+```bash
+uv run python scripts/download_assets.py --ensure-regressor --force
+# writes checkpoints/regressor.pt (+ .meta.json)
+# config: configs/regressor.yaml
+# Real recordings: run scripts/fetch_real_audio.py first, or add your own stems.
+# Without any, it trains on synthetic music only.
+```
+
+## Accuracy gate
+
+```bash
+uv run python scripts/accuracy_check.py --force-train
+```
+
+See `docs/RESULTS.md` for the latest gate numbers. Product path = **CMA-ES + regressor warm-start**.
 
 ## Data
 
-- **Training / eval render:** dry clips processed with randomly sampled parameters; true params logged.
-- **Split rule:** by `song_id` only (no random row split).
+- **Training / eval render:** dry stereo clips processed with randomly drawn, audible settings, which are the labels.
+- **Split rule:** by source (song, drummer, composition or instrument), before rendering.
 - **Quality:** duplicates, missing values, dtypes, range imbalance checked before trusting metrics.
 
 ## Metrics
 
-- Normalized MAE in \([0,1]\) per parameter; non-identifiable params excluded from failure tallies.
+- Normalized MAE in \([0,1]\) per parameter, always beside the error of answering the training median. Only `freeze_mode` is excluded.
 - Audio: multi-resolution STFT loss, embedding L2, loudness difference.
 - Listening: human scores per protocol in `docs/RESULTS.md`.
 
@@ -58,9 +79,12 @@ Primary method under study: **ST-ITO** inference-time optimization (Steinmetz et
 
 ## Limitations
 
-- AFx-Rep / CLAP forward paths are stubbed until checkpoints are installed (mel-stats fallback).
+- AFx-Rep loads the Hugging Face Lightning encoder weights into a vendored Cnn14 (`embeddings/afx_cnn14.py`). Requires `checkpoints/afx_rep.pt` plus `checkpoints/config.yaml` (both from `download_assets.py --smoke`). Without them, FX-cue mel-stats is used.
+- A local `regressor.pt` (compressor+reverb pedalboard) can be trained via `mise run ensure-regressor` for fast direct estimates.
+- Empty chains can auto-propose likely pedalboard effects (`--propose-effects` / empty session chain).
 - VST3 loading is host/OS dependent and unavailable in typical CI.
-- Short synthetic clips understate parameters that need long tails (reverb/delay).
+- Compressor settings are recovered less well than reverb settings, and ratio on unfamiliar instruments is not reliably recovered (see `docs/RESULTS.md`).
+- Tested only on targets rendered with the same plugins, never on finished commercial mixes.
 
 ## Citation
 

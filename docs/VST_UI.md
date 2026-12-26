@@ -5,10 +5,11 @@ Editor layout preview (mock): [plugin-ui.md](plugin-ui.md).
 ## Product flow
 
 1. Load the **Mixer Decoder** VST3 in a DAW (or the JUCE Standalone build).
-2. Choose a **dry WAV** (unprocessed input song) and a **target WAV** (processed reference mix to match).
+2. Choose a **dry WAV** (unprocessed input song) and a **target WAV** (processed reference mix to match), with the buttons or by **drag-and-drop** (left half = dry, right half = target).
 3. Select a plugin chain preset: pedalboard (tests), **Waves**, or **FabFilter**.
-4. Run estimation (CMA-ES / Optuna / random via the Python ST-ITO bridge) — queued on a **background ThreadPool job**.
-5. Read **estimated settings next to true/normalized values** in the results panel. Non-identifiable parameters are flagged.
+4. Pick optimizer (`cmaes` / `optuna` / `random` / `regressor`) and embedding (`mel_stats` / `afx_rep` / `clap`).
+5. Run estimation via the Python ST-ITO bridge — queued on a **background ThreadPool job**.
+6. Compare **estimated** with **knob now** (the current knob position, not the true setting) in the results **table**; export JSON for offline review. Non-identifiable parameters are flagged.
 
 The plugin is a **realtime-safe pass-through** analyzer UI: `processBlock` does not touch disk or Python. Applying estimated settings into a live FX chain is future work.
 
@@ -77,6 +78,7 @@ Windows install / CI download steps: [INSTALL_WINDOWS.md](INSTALL_WINDOWS.md).
 - **Linux:** `~/.vst3/`
 
 Set `WAVES_VST3_PATH` / `FABFILTER_VST3_PATH` in `.env` before selecting those presets.
+Set `MPD_REPO_ROOT` to this checkout when the VST3 is installed outside the repo tree.
 
 ## Offline UI demo
 
@@ -87,10 +89,10 @@ Use **Simulate (offline)** in the editor to exercise the results table without s
 Method follows **ST-ITO** (Steinmetz et al., 2024):
 
 - User provides the effect chain (VST3 or pedalboard).
-- Search plugin parameters (CMA-ES / TPE) to minimize embedding distance between re-rendered dry audio and the target.
-- AFx-Rep is the preferred embedding once checkpoints are downloaded; mel-stats/CLAP are baselines.
+- Search plugin parameters (CMA-ES / TPE) to minimize the spectral difference between re-rendered dry audio and the target.
+- Embeddings (AFx-Rep, mel-stats, CLAP) are used only when the target is a different performance.
 - Pedalboard loads VST3 via vendor path for non-differentiable plugins.
-- Parameters with no audible effect are marked non-identifiable and excluded from failure tallies.
+- The reverb's freeze switch is marked non-identifiable. It is assumed to be off.
 - Train/test splits are **song-based** in the research pipeline (never plain random row splits).
 
 References:

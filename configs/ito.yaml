@@ -3,9 +3,8 @@ sample_rate: 44100
 embedding:
   name: mel_stats
 optimizer: cmaes  # cmaes | optuna | random
-budget: 64
+budget: 300
 metric: l2
 seed: 0
 compare_optuna: true
-plugins_config: configs/plugins_pedalboard.yaml
 output_dir: outputs/ito

@@ -6,8 +6,10 @@ from pathlib import Path
 
 from mixing_plugin_decoder.config import (
     ENV_FABFILTER_VST3_PATH,
+    ENV_REPO_ROOT,
     ENV_WAVES_VST3_PATH,
     get_fabfilter_vst3_path,
+    get_repo_root,
     get_waves_vst3_path,
     load_yaml,
 )
@@ -16,6 +18,7 @@ from mixing_plugin_decoder.config import (
 def test_env_var_names_are_stable() -> None:
     assert ENV_WAVES_VST3_PATH == "WAVES_VST3_PATH"
     assert ENV_FABFILTER_VST3_PATH == "FABFILTER_VST3_PATH"
+    assert ENV_REPO_ROOT == "MPD_REPO_ROOT"
 
 
 def test_vst_paths_read_from_env(monkeypatch, tmp_path: Path) -> None:
@@ -32,8 +35,15 @@ def test_vst_paths_read_from_env(monkeypatch, tmp_path: Path) -> None:
 def test_missing_env_returns_none(monkeypatch) -> None:
     monkeypatch.delenv(ENV_WAVES_VST3_PATH, raising=False)
     monkeypatch.delenv(ENV_FABFILTER_VST3_PATH, raising=False)
+    monkeypatch.delenv(ENV_REPO_ROOT, raising=False)
     assert get_waves_vst3_path() is None
     assert get_fabfilter_vst3_path() is None
+    assert get_repo_root() is None
+
+
+def test_repo_root_from_env(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setenv(ENV_REPO_ROOT, str(tmp_path))
+    assert get_repo_root() == tmp_path
 
 
 def test_yaml_configs_load() -> None:

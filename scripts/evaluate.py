@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from mixing_plugin_decoder.config import load_yaml  # noqa: E402
-from mixing_plugin_decoder.data.synthetic import make_synthetic_clip  # noqa: E402
+from mixing_plugin_decoder.data.synthetic import make_music_clip  # noqa: E402
 from mixing_plugin_decoder.embeddings.base import get_embedding_backend  # noqa: E402
 from mixing_plugin_decoder.estimators.ito import (  # noqa: E402
     ITOConfig,
@@ -42,8 +42,8 @@ def main() -> int:
     chain = chain_from_config(plugins[:2])
     sr = int(cfg.get("sample_rate", 44100))
     embedder = get_embedding_backend(cfg.get("embedding", {}).get("name", "mel_stats"))
-    dry = make_synthetic_clip(seconds=0.5, sample_rate=sr, kind="mix", seed=0)
-    true = chain.sample_random_params(np.random.default_rng(0))
+    dry = make_music_clip(0, 0, seconds=4.0, sample_rate=sr)
+    true = chain.sample_random_params(np.random.default_rng(0), dry)
     target = chain.render(dry, sr, true)
     ito = run_ito(
         dry, target, chain, embedder, sr, ITOConfig(optimizer="random", budget=12, seed=0)

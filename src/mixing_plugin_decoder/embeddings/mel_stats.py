@@ -11,10 +11,17 @@ class MelStatsEmbedding:
 
     name = "mel_stats"
 
-    def __init__(self, n_mels: int = 64, n_fft: int = 1024, hop: int = 256) -> None:
+    def __init__(
+        self,
+        n_mels: int = 64,
+        n_fft: int = 1024,
+        hop: int = 256,
+        include_fx_cues: bool = True,
+    ) -> None:
         self.n_mels = n_mels
         self.n_fft = n_fft
         self.hop = hop
+        self.include_fx_cues = include_fx_cues
 
     def embed(
         self, audio: NDArray[np.floating], sample_rate: int
@@ -57,5 +64,16 @@ class MelStatsEmbedding:
             ]
         )
         # Include crude sample-rate cue so identical clips at different rates differ.
-        stats = np.concatenate([stats, np.asarray([sample_rate / 100_000.0])])
+        extras = [sample_rate / 100_000.0]
+        if self.include_fx_cues:
+            # Crest / RMS / spectral flux / high-frequency energy — cheap FX cues
+            # for compression, distortion, and filtering without external weights.
+            peak = float(np.max(np.abs(x)) + 1e-12)
+            rms = float(np.sqrt(np.mean(x * x)) + 1e-12)
+            crest = peak / rms
+            flux = float(np.mean(np.abs(np.diff(mag, axis=0)))) if mag.shape[0] > 1 else 0.0
+            hf = float(mag[:, mag.shape[1] // 2 :].mean())
+            lf = float(mag[:, : max(1, mag.shape[1] // 8)].mean())
+            extras.extend([crest, rms, flux, hf / (lf + 1e-12), hf, lf])
+        stats = np.concatenate([stats, np.asarray(extras, dtype=np.float64)])
         return stats.astype(np.float32)

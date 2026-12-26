@@ -4,7 +4,11 @@
 #include "PluginProcessor.h"
 
 class MixingPluginDecoderEditor final : public juce::AudioProcessorEditor,
-                                        private juce::Button::Listener
+                                        // Public: JUCE finds drop targets by dynamic_cast,
+                                        // which a private base would hide.
+                                        public juce::FileDragAndDropTarget,
+                                        private juce::Button::Listener,
+                                        private juce::TableListBoxModel
 {
 public:
     explicit MixingPluginDecoderEditor(MixingPluginDecoderProcessor&);
@@ -19,10 +23,21 @@ private:
     void chooseWav(bool dry);
     void setBusy(bool busy);
     void syncPathLabels();
+    void exportResult();
+
+    // FileDragAndDropTarget
+    bool isInterestedInFileDrag(const juce::StringArray& files) override;
+    void filesDropped(const juce::StringArray& files, int x, int y) override;
+
+    // TableListBoxModel
+    int getNumRows() override;
+    void paintRowBackground(juce::Graphics&, int rowNumber, int width, int height, bool rowIsSelected) override;
+    void paintCell(juce::Graphics&, int rowNumber, int columnId, int width, int height, bool rowIsSelected) override;
     void styleSectionLabel(juce::Label& label, const juce::String& text);
 
     MixingPluginDecoderProcessor& processor_;
     LookAndFeel_MPD lookAndFeel_;
+    mpd::EstimationResult displayedResult_;
 
     juce::Label title_;
     juce::Label subtitle_;
@@ -39,15 +54,18 @@ private:
     juce::ComboBox chainBox_;
     juce::Label optimizerLabel_;
     juce::ComboBox optimizerBox_;
+    juce::Label embeddingLabel_;
+    juce::ComboBox embeddingBox_;
     juce::Label budgetLabel_;
     juce::Slider budgetSlider_;
 
     juce::TextButton estimateButton_ { "Estimate settings" };
     juce::TextButton simulateButton_ { "Simulate (offline)" };
+    juce::TextButton exportButton_ { "Export JSON" };
     juce::Label statusLabel_;
 
     juce::Label resultsSection_;
-    juce::TextEditor results_;
+    juce::TableListBox resultsTable_ { {}, this };
 
     juce::Rectangle<int> sourcesPanel_;
     juce::Rectangle<int> matchingPanel_;

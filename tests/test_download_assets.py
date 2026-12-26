@@ -46,3 +46,20 @@ def test_docs_mention_size_gate() -> None:
     assert "30 GB" in text
     assert "download_assets.py" in text
     assert "e2e-smoke" in text or "e2e_smoke" in text
+    assert "ensure-regressor" in text
+    assert "regressor" in text
+
+
+def test_inventory_lists_regressor() -> None:
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "--inventory", "--json"],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    payload = json.loads(proc.stdout)
+    keys = {a["key"] for a in payload["assets"]}
+    assert "regressor" in keys
+    assert "afx_rep" in keys

@@ -1,0 +1,9 @@
+song_id,clip_id,kind,seed,seconds
+smoke_0,0,mix,7,1.0
+smoke_1,0,mix,11,1.0
+smoke_2,0,mix,19,1.0
+smoke_3,0,sine,23,1.0
+smoke_4,0,mix,29,1.0
+smoke_5,0,mix,31,1.0
+smoke_6,0,mix,37,1.0
+smoke_7,0,mix,41,1.0

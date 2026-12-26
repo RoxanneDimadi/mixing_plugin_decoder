@@ -15,6 +15,7 @@ ENV_FABFILTER_VST3_PATH = "FABFILTER_VST3_PATH"
 ENV_SAMPLE_RATE = "MPD_SAMPLE_RATE"
 ENV_DATA_ROOT = "MPD_DATA_ROOT"
 ENV_CHECKPOINT_ROOT = "MPD_CHECKPOINT_ROOT"
+ENV_REPO_ROOT = "MPD_REPO_ROOT"
 
 
 def load_env(dotenv_path: str | Path | None = None) -> None:
@@ -38,6 +39,13 @@ def get_data_root(default: str | Path = "data") -> Path:
 
 def get_checkpoint_root(default: str | Path = "checkpoints") -> Path:
     return Path(os.getenv(ENV_CHECKPOINT_ROOT, str(default)))
+
+
+def get_repo_root(default: str | Path | None = None) -> Path | None:
+    raw = os.getenv(ENV_REPO_ROOT, "").strip()
+    if raw:
+        return Path(raw)
+    return Path(default) if default is not None else None
 
 
 def get_sample_rate(default: int = 44100) -> int:

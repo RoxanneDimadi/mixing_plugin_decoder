@@ -55,7 +55,10 @@ public:
     void setTargetWavPath(const juce::String& path);
     void setChainPreset(const juce::String& presetName);
     void setOptimizer(const juce::String& optimizer);
+    void setEmbedding(const juce::String& embedding);
+    juce::String getEmbedding() const;
     void setBudget(int budget);
+    juce::String exportLastResultJson() const;
 
     /** Apply current APVTS host params into session / request meta (message thread). */
     void syncHostParamsFromApvts();
